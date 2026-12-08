@@ -83,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             awardPoint($pdo, ['id' => $student2, 'role' => 'student'], 'chat_message', (int)$pdo->lastInsertId());
             $chatStmt->execute(['Demo Red Team Reviewer', 'Red team is watching whether reports cite the new hospital and tunnel injects.', $redTeam, 'red_team_ops']);
             awardPoint($pdo, ['id' => $redTeam, 'role' => 'red_team'], 'chat_message', (int)$pdo->lastInsertId());
+            bumpChangeScopes(['g']);
 
             $reportId = demoInsert($pdo, 'INSERT INTO reports (title, body, status, user_id, submitted_by_name, collaborated_roles, submitter_role, submitter_position, submitter_sector, report_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                 'Day 3 Coordination Memo',

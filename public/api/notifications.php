@@ -36,11 +36,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         apiJson(['error' => 'bad_action'], 400);
     }
+    bumpUserChanges([$userId]); // other open tabs refresh their badges
     $muted = userMutedTypes($pdo, $userId);
     apiJson(['ok' => true, 'unread' => unreadNotificationCount($pdo, $userId, $muted), 'unread_dm' => unreadDirectMessageCount($pdo, $userId), 'muted' => $muted]);
 }
 
 $csrf = csrfToken();
+storeUserChangeScopes($pdo, $user); // refreshed in case the user's channels changed
 apiReleaseSession();
 $muted = userMutedTypes($pdo, $userId);
 $since = isset($_GET['since']) ? max(0, (int)$_GET['since']) : null;

@@ -18,6 +18,7 @@ if (isset($_GET['open'])) {
     $target = $openStmt->fetchColumn();
     if ($target !== false) {
         $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')->execute([(int)$_GET['open'], (int)$user['id']]);
+        bumpUserChanges([(int)$user['id']]);
         $relatedUrl = safeRelatedUrl((string)$target);
         header('Location: ' . appUrl($relatedUrl ?? 'public/notifications.php'));
         exit;
@@ -32,11 +33,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notificationId = (int)($_POST['notification_id'] ?? 0);
         $stmt = $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?');
         $stmt->execute([$notificationId, $user['id']]);
+        bumpUserChanges([(int)$user['id']]);
     } elseif ($action === 'mark_all') {
         $stmt = $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?');
         $stmt->execute([$user['id']]);
+        bumpUserChanges([(int)$user['id']]);
     } elseif ($action === 'mute') {
         setUserMutedTypes($pdo, (int)$user['id'], (array)($_POST['muted_types'] ?? []));
+        bumpUserChanges([(int)$user['id']]);
         $settingsMessage = 'Notification settings saved.';
     }
 }

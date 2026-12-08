@@ -77,7 +77,7 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
     <?php if (count($messages) >= 30): ?>
       <p><button type="button" class="link-button" id="chat-load-older">Load older messages</button></p>
     <?php endif; ?>
-    <div id="chat-feed" class="dispatch-feed" role="log" aria-live="polite" aria-label="<?= htmlspecialchars(CHAT_CHANNELS[$channel]) ?> messages" data-live-chat data-chat-channel="<?= htmlspecialchars($channel) ?>" data-chat-count="#message-count" data-chat-older="#chat-load-older">
+    <div id="chat-feed" class="dispatch-feed" role="log" aria-live="polite" aria-label="<?= htmlspecialchars(CHAT_CHANNELS[$channel]) ?> messages" data-live-chat data-chat-channel="<?= htmlspecialchars($channel) ?>" data-chat-scope="<?= htmlspecialchars(chatChangeScope($channel)) ?>" data-chat-count="#message-count" data-chat-older="#chat-load-older">
       <?php foreach ($messages as $message): ?>
         <?php $badge = chatRoleBadge($message['role'] ?? null); ?>
         <article class="dispatch-entry <?= $badge['class'] ?>" data-message-id="<?= (int)$message['id'] ?>">

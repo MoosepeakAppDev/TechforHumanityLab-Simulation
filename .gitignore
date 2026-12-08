@@ -18,3 +18,4 @@
 /vendor/
 # Session files (see includes/session.php)
 /storage/sessions/
+/storage/changes/

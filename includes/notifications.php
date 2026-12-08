@@ -105,6 +105,9 @@ function markChatRead(PDO $pdo, int $userId, string $channel, int $lastId): void
     }
     $stmt = $pdo->prepare('INSERT INTO chat_reads (user_id, channel, last_read_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE last_read_id = GREATEST(last_read_id, VALUES(last_read_id))');
     $stmt->execute([$userId, $channel, $lastId]);
+    if ($stmt->rowCount() > 0) {
+        bumpUserChanges([$userId]); // chat badge changed for this user's other tabs
+    }
 }
 
 /** New chat posts (for toasts) in the user's channels since $sinceId, newest last. */

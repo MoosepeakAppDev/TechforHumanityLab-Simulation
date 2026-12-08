@@ -9,6 +9,7 @@ require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/people.php';
 require_once __DIR__ . '/points.php';
+require_once __DIR__ . '/changes.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {
@@ -919,10 +920,11 @@ function notifyUser(PDO $pdo, int $userId, string $title, ?string $body = null, 
     if (notificationTypeColumnExists($pdo)) {
         $stmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url, type) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([$userId, $title, $body, $url, $type]);
-        return;
+    } else {
+        $stmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url) VALUES (?, ?, ?, ?)');
+        $stmt->execute([$userId, $title, $body, $url]);
     }
-    $stmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url) VALUES (?, ?, ?, ?)');
-    $stmt->execute([$userId, $title, $body, $url]);
+    bumpUserChanges([$userId]);
 }
 
 function notificationTypeColumnExists(PDO $pdo): bool {

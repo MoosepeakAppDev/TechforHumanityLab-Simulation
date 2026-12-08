@@ -11,6 +11,7 @@ if ($testDbName) {
     define('BASE_URL', '/');
     define('APP_DEBUG', true);
     define('SESSION_SAVE_PATH', getenv('SIM_TEST_SESSION_DIR') ?: sys_get_temp_dir());
+    define('CHANGE_SIGNAL_PATH', getenv('SIM_TEST_CHANGES_DIR') ?: sys_get_temp_dir() . '/simtest-changes');
     if (getenv('SIM_TEST_SESSION_IDLE')) {
         define('SESSION_IDLE_TIMEOUT', (int)getenv('SIM_TEST_SESSION_IDLE'));
     }

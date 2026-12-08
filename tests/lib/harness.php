@@ -38,6 +38,7 @@ final class TestEnv {
         self::$root = dirname(__DIR__, 2);
         self::$tmp = sys_get_temp_dir() . '/simtest-' . getmypid() . '-' . bin2hex(random_bytes(3));
         mkdir(self::$tmp . '/sessions', 0700, true);
+        mkdir(self::$tmp . '/changes', 0700, true);
         self::$dbName = 'simtest_' . getmypid() . '_' . bin2hex(random_bytes(3));
 
         $host = getenv('SIM_TEST_DB_HOST') ?: 'localhost';
@@ -53,6 +54,7 @@ final class TestEnv {
         define('DB_USER', $user);
         define('DB_PASS', $pass);
         define('BASE_URL', '/');
+        define('CHANGE_SIGNAL_PATH', self::$tmp . '/changes');
         require_once self::$root . '/includes/config.php';
         require_once self::$root . '/includes/schema.php';
         require_once self::$root . '/includes/db.php';
@@ -73,6 +75,7 @@ final class TestEnv {
             'SIM_TEST_DB_USER' => $user,
             'SIM_TEST_DB_PASS' => $pass,
             'SIM_TEST_SESSION_DIR' => self::$tmp . '/sessions',
+            'SIM_TEST_CHANGES_DIR' => self::$tmp . '/changes',
         ], $serverEnv);
         $cmd = [PHP_BINARY, '-S', '127.0.0.1:' . self::$port, '-t', self::$root,
             '-d', 'auto_prepend_file=' . __DIR__ . '/server_prepend.php',

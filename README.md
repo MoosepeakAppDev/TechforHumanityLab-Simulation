@@ -309,5 +309,6 @@ Validation: `php tests/positions.php` and `php tests/daily_reflections.php`. The
 - Schema changes are versioned, reversible migrations in `includes/migrations.php`. They apply automatically when the app connects. `php tools/migrate.php status` lists them and `php tools/migrate.php down [n]` rolls back the last `n` (and pauses automatic migration until `php tools/migrate.php up`).
 - `php tests/dev_server.php` starts a throwaway, seeded copy of the site for manual testing.
 - Sessions are stored in `storage/sessions/` (idle timeout `SESSION_IDLE_TIMEOUT`, default 8 hours). The web server user must be able to write there.
+- Live updates use fast polling. One tab per browser asks `public/api/changes.php` every ~3 seconds whether anything changed, and pages fetch notifications or chat only when it has. The check reads small marker files in `storage/changes/` and never connects to MySQL (see `includes/changes.php`). That directory must also be writable by the web server. If it is not, pages fall back to the older 15-second (notifications) and 8-second (chat) polling. Override the location with `CHANGE_SIGNAL_PATH`.
 - Collaborative report editing is behind a feature flag in Control Center > Feature Settings.
 - See `docs/feedback-round-1.md` for the student-feedback changes and manual test steps.

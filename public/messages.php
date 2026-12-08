@@ -199,9 +199,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $messageId = (int)($_POST['message_id'] ?? 0);
         $stmt = $pdo->prepare('UPDATE private_messages SET is_read = 1 WHERE id = ? AND recipient_id = ?');
         $stmt->execute([$messageId, (int)$user['id']]);
+        bumpUserChanges([(int)$user['id']]);
     } elseif ($action === 'mark_all') {
         $stmt = $pdo->prepare('UPDATE private_messages SET is_read = 1 WHERE recipient_id = ?');
         $stmt->execute([(int)$user['id']]);
+        bumpUserChanges([(int)$user['id']]);
     }
 }
 
@@ -245,6 +247,9 @@ $displayThreadMessages = collapsePrivateMessageCopies($threadMessages, (int)$use
 if ($threadMessages) {
     $markThreadReadStmt = $pdo->prepare('UPDATE private_messages SET is_read = 1 WHERE COALESCE(thread_id, id) = ? AND recipient_id = ?');
     $markThreadReadStmt->execute([$activeThreadId, (int)$user['id']]);
+    if ($markThreadReadStmt->rowCount() > 0) {
+        bumpUserChanges([(int)$user['id']]); // other open tabs drop the unread badge
+    }
 }
 
 $unreadStmt = $pdo->prepare('SELECT COUNT(*) FROM private_messages WHERE recipient_id = ? AND is_read = 0');

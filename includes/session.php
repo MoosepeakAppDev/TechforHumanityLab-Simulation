@@ -34,7 +34,13 @@ if (!function_exists('appSessionIdleTimeout')) {
         return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     }
 
-    function startAppSession(): void {
+    /**
+     * $readOnly: read the session and release it immediately, without
+     * extending the idle timer or the cookie. Used by the fast change check
+     * (public/api/changes.php), which polls every few seconds and must neither
+     * hold the session lock nor count as activity.
+     */
+    function startAppSession(bool $readOnly = false): void {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
         }
@@ -63,6 +69,13 @@ if (!function_exists('appSessionIdleTimeout')) {
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
+        if ($readOnly) {
+            session_start(['read_and_close' => true]);
+            if (!empty($_SESSION['user']) && time() - (int)($_SESSION['_last_activity'] ?? 0) > $lifetime) {
+                $_SESSION = ['_expired' => 1];
+            }
+            return;
+        }
         session_start();
 
         $now = time();
@@ -115,4 +128,4 @@ if (!function_exists('appSessionIdleTimeout')) {
     }
 }
 
-startAppSession();
+startAppSession(defined('APP_SESSION_READ_ONLY') && APP_SESSION_READ_ONLY);

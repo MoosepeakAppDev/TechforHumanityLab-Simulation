@@ -17,6 +17,7 @@ $inject = releasedInject($pdo, $injectId, $isStaff && ($user['role'] ?? '') === 
 if (!$inject) {
     http_response_code(404);
 } else {
+    watchIncidentThread($injectId);
     $pdo->prepare('INSERT INTO incident_reads (user_id, inject_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE read_at = CURRENT_TIMESTAMP')->execute([(int)$user['id'], $injectId]);
     $required = injectRequiredPositions($inject);
     $myPositions = userPositionNames($pdo, $user);
@@ -110,7 +111,7 @@ if (!$inject) {
         <h2 id="incident-chat-heading">Incident thread</h2>
         <p class="form-note">Coordinate on this incident. Required roles and everyone who posts here are notified of new messages; use @Name or @Role to mention someone.</p>
         <?php if (count($threadMessages) >= 30): ?><p><button type="button" class="link-button" id="incident-chat-older">Load older messages</button></p><?php endif; ?>
-        <div class="dispatch-feed" role="log" aria-live="polite" aria-label="Incident thread messages" data-live-chat data-chat-channel="incident" data-chat-inject-id="<?= (int)$injectId ?>" data-chat-older="#incident-chat-older">
+        <div class="dispatch-feed" role="log" aria-live="polite" aria-label="Incident thread messages" data-live-chat data-chat-channel="incident" data-chat-inject-id="<?= (int)$injectId ?>" data-chat-scope="<?= htmlspecialchars(chatChangeScope('incident', $injectId)) ?>" data-chat-older="#incident-chat-older">
           <?php if (!$threadMessages): ?><p class="empty-state">No messages yet. Start the coordination here.</p><?php endif; ?>
           <?php foreach ($threadMessages as $message): ?>
             <?php $badge = chatRoleBadge($message['role'] ?? null); ?>

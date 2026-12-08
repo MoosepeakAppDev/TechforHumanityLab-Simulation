@@ -344,8 +344,200 @@
     });
   }
 
+  /* ---------- Fast change signal ----------
+   * One tab per browser (the "leader", elected with the Web Locks API) asks
+   * public/api/changes.php every ~3s which of this user's scopes changed
+   * (their inbox "u<id>", chat channels "c-<channel>", incident threads
+   * "i<id>", everything "g"). That check needs no database work. Only when a
+   * scope changes do pages do a full fetch, so the server load stays small even
+   * with hundreds of people signed in.
+   *
+   * - Checks only while some tab of this browser is visible.
+   * - Slows to 10s after 5 minutes without keyboard/mouse activity in any tab,
+   *   and to 30s after 20 minutes. Activity or a tab becoming visible checks
+   *   again at once.
+   * - Every 60s a "*" signal triggers a safety refresh, in case a change was
+   *   missed.
+   * - Results are shared with the other tabs over a BroadcastChannel.
+   * Pages subscribe with App.changes.on(fn); fn receives a Set of changed
+   * scopes ("*" means refresh everything). Without config.changes (signals
+   * unavailable on the server) App.changes.enabled is false and pages fall
+   * back to their own slower timers. */
+  App.changes = (() => {
+    const changeConfig = config.changes || null;
+    const listeners = [];
+    const handlers = {};
+    const api = {
+      enabled: !!(config.userId && changeConfig && changeConfig.versions),
+      isLeader: false,
+      tabId: Math.random().toString(36).slice(2) + Date.now().toString(36),
+      on: (fn) => { listeners.push(fn); },
+      onMessage: (type, fn) => { handlers[type] = fn; },
+      post: () => {},
+      toastTab: () => api.tabId,
+    };
+    if (!api.enabled) {
+      return api;
+    }
+    const FAST = 3000;
+    const IDLE_SHORT = 10000;
+    const IDLE_LONG = 30000;
+    const SAFETY = 60000;
+    const PEER_TTL = 12000;
+    let known = Object.assign({}, changeConfig.versions);
+    let lastActivity = Date.now();
+    let lastCheck = 0;
+    let lastFull = Date.now();
+    let timer = null;
+    let checking = false;
+    const peers = new Map();
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sim-changes-' + config.userId) : null;
+    const visible = () => document.visibilityState === 'visible';
+    const emit = (scopes) => listeners.forEach((fn) => { try { fn(scopes); } catch (error) { /* keep other listeners running */ } });
+
+    api.post = (message) => { if (channel) { channel.postMessage(message); } };
+    let lastAnnounce = 0;
+    const announce = () => {
+      lastAnnounce = Date.now();
+      api.post({ type: 'alive', tab: api.tabId, visible: visible(), focused: document.hasFocus(), activity: lastActivity });
+    };
+    const livePeers = () => Array.from(peers.entries()).filter(([, peer]) => Date.now() - peer.at < PEER_TTL);
+    const anyVisible = () => visible() || livePeers().some(([, peer]) => peer.visible);
+    // The tab that should show toasts: a focused tab, else a visible one, else this one.
+    api.toastTab = () => {
+      if (visible() && document.hasFocus()) { return api.tabId; }
+      const peerList = livePeers();
+      const focused = peerList.find(([, peer]) => peer.visible && peer.focused);
+      if (focused) { return focused[0]; }
+      if (visible()) { return api.tabId; }
+      const shown = peerList.find(([, peer]) => peer.visible);
+      return shown ? shown[0] : api.tabId;
+    };
+
+    const interval = () => {
+      const idle = Date.now() - lastActivity;
+      const base = idle < 5 * 60000 ? FAST : (idle < 20 * 60000 ? IDLE_SHORT : IDLE_LONG);
+      return Math.round(base * (0.8 + Math.random() * 0.4)); // jitter so browsers do not sync up
+    };
+    const schedule = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(check, ms);
+    };
+    const wake = () => {
+      if (api.isLeader && Date.now() - lastCheck > 1000) { schedule(0); }
+    };
+    const publish = (scopes) => {
+      if (!scopes.length) { return; }
+      api.post({ type: 'changes', scopes });
+      emit(new Set(scopes));
+    };
+    async function check() {
+      if (!api.isLeader || checking) { return; }
+      if (!anyVisible()) {
+        schedule(5000); // nobody is looking: no request, re-evaluate shortly
+        return;
+      }
+      checking = true;
+      lastCheck = Date.now();
+      let changed = [];
+      let nextDelay = null;
+      try {
+        const response = await fetch((config.baseUrl || '/') + 'public/api/changes.php', {
+          credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' },
+        });
+        if (response.status === 401) {
+          App.setSignedOut(true);
+        } else if (response.ok) {
+          const data = await response.json();
+          if (data.disabled) {
+            // Signals switched off on the server: refresh at the old 15s pace.
+            changed = ['*'];
+            nextDelay = 15000;
+          } else if (data.stale) {
+            changed = ['*'];
+          } else if (data.v) {
+            changed = Object.keys(data.v).filter((scope) => known[scope] !== data.v[scope]);
+            known = data.v;
+            if (changed.includes('g')) { changed = ['*']; }
+          }
+          if (App.signedOut) { App.setSignedOut(false); changed = ['*']; }
+        }
+      } catch (error) {
+        // Offline or server busy: try again on the next tick.
+      } finally {
+        checking = false;
+      }
+      if (changed.includes('*') || Date.now() - lastFull >= SAFETY) {
+        changed = ['*'];
+        lastFull = Date.now();
+      }
+      publish(changed);
+      schedule(nextDelay || interval());
+    }
+
+    const noteActivity = () => {
+      const wasIdle = Date.now() - lastActivity > 5 * 60000;
+      lastActivity = Date.now();
+      if (Date.now() - lastAnnounce > 2000) { announce(); }
+      if (wasIdle) { wake(); }
+    };
+    ['keydown', 'pointerdown', 'pointermove', 'scroll', 'focus'].forEach((type) => window.addEventListener(type, noteActivity, { passive: true, capture: true }));
+    setInterval(() => { if (visible()) { announce(); } }, 5000);
+
+    const lockName = 'sim-changes-' + config.userId;
+    const canLock = !!(channel && navigator.locks && navigator.locks.request);
+    const lead = (steal) => {
+      navigator.locks.request(lockName, steal ? { steal: true } : {}, () => new Promise(() => {
+        api.isLeader = true;
+        schedule(steal ? 0 : 500);
+      })).catch(() => {
+        // Another (visible) tab took over; queue up to lead again later.
+        api.isLeader = false;
+        clearTimeout(timer);
+        lead(false);
+      });
+    };
+    document.addEventListener('visibilitychange', () => {
+      announce();
+      if (!visible()) { return; }
+      lastActivity = Date.now();
+      // Background tabs' timers are throttled by the browser, so the visible
+      // tab takes over the checking.
+      if (canLock && !api.isLeader) { lead(true); } else { wake(); }
+    });
+    window.addEventListener('pagehide', () => api.post({ type: 'gone', tab: api.tabId }));
+
+    if (channel) {
+      channel.onmessage = (event) => {
+        const message = event.data || {};
+        if (message.type === 'alive') {
+          const wasHidden = !anyVisible();
+          peers.set(message.tab, { visible: !!message.visible, focused: !!message.focused, at: Date.now() });
+          lastActivity = Math.max(lastActivity, Number(message.activity) || 0);
+          if (message.visible && wasHidden) { wake(); }
+        } else if (message.type === 'gone') {
+          peers.delete(message.tab);
+        } else if (message.type === 'changes') {
+          emit(new Set(message.scopes || []));
+        } else if (handlers[message.type]) {
+          handlers[message.type](message);
+        }
+      };
+    }
+
+    if (canLock) {
+      lead(visible());
+    } else {
+      api.isLeader = true; // no coordination available: every tab checks for itself
+      schedule(500);
+    }
+    announce();
+    return api;
+  })();
+
   /* ---------- Notifications: badges, dropdown, toasts ----------
-   * Polls public/api/notifications.php every 15s while the tab is visible.
+   * Fetches public/api/notifications.php when App.changes reports a change
+   * (or every 15s while visible if change signals are unavailable).
    * Muted types never toast and are left out of the bell badge; unread DMs
    * always show on the Messages badge. Toasts are announced politely and
    * never move keyboard focus. */
@@ -497,14 +689,13 @@
       }
     }
 
-    let polling = false;
-    const pollNotifications = async () => {
-      if (polling || document.visibilityState !== 'visible') { return; }
-      polling = true;
-      try {
-        const data = await App.api('GET', 'public/api/notifications.php', { since: state.since, chat_since: state.chatSince });
-        applyCounts(data);
-        const seen = lastToasted();
+    // Badges, cursors and toasts from one notifications.php response. With
+    // change signals, the leader tab fetches and shares the result, and only
+    // the tab chosen by App.changes.toastTab() shows toasts.
+    const handleNotifications = (data, showToasts) => {
+      applyCounts(data);
+      const seen = lastToasted();
+      if (showToasts) {
         const fresh = (data.items || []).filter((item) => item.id > seen && !state.muted.has(item.type));
         if (fresh.length > 3) {
           showToast(fresh.length + ' new notifications', fresh.map((item) => item.title).slice(0, 3).join(' · '), (config.baseUrl || '/') + 'public/notifications.php');
@@ -520,18 +711,48 @@
             chatFresh.forEach((item) => showToast('New in ' + item.channel_label, item.sender + ': ' + item.message, item.url));
           }
         }
-        state.since = Math.max(state.since, data.latest_id || 0);
-        state.chatSince = Math.max(state.chatSince, data.latest_chat_id || 0);
+      }
+      state.since = Math.max(state.since, data.latest_id || 0);
+      state.chatSince = Math.max(state.chatSince, data.latest_chat_id || 0);
+      if (showToasts) {
         // Another open tab may already have shown these.
         storage.set(toastedKey, Math.max(seen, state.since));
+      }
+    };
+
+    const changes = App.changes;
+    let polling = false;
+    const pollNotifications = async () => {
+      if (polling || (!changes.enabled && document.visibilityState !== 'visible')) { return; }
+      polling = true;
+      try {
+        const data = await App.api('GET', 'public/api/notifications.php', { since: state.since, chat_since: state.chatSince });
+        if (changes.enabled) {
+          const toastTab = changes.toastTab();
+          changes.post({ type: 'notifications', data, toastTab });
+          handleNotifications(data, toastTab === changes.tabId);
+        } else {
+          handleNotifications(data, true);
+        }
       } catch (error) {
         // Signed-out state is handled by App.api.
       } finally {
         polling = false;
       }
     };
-    setInterval(pollNotifications, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollNotifications(); } });
+    if (changes.enabled) {
+      // Only the leader fetches, and only when this user's inbox, one of their
+      // chat channels, or everything ("*") changed.
+      changes.on((scopes) => {
+        if (changes.isLeader && Array.from(scopes).some((scope) => scope === '*' || scope[0] === 'u' || scope.startsWith('c-'))) {
+          pollNotifications();
+        }
+      });
+      changes.onMessage('notifications', (message) => handleNotifications(message.data || {}, message.toastTab === changes.tabId));
+    } else {
+      setInterval(pollNotifications, 15000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollNotifications(); } });
+    }
   }
 
   /* ---------- Sticky header offset + incident panel tag status ---------- */
@@ -568,7 +789,8 @@
   /* ---------- Live chat feeds ----------
    * <div data-live-chat data-chat-channel="..." [data-chat-inject-id="N"]>
    * Fetches only messages newer than the last one shown, appends them, and
-   * polls only while the tab is visible. Used by chat.php and incident pages. */
+   * only while the tab is visible: when App.changes reports a post in this
+   * feed's scope (data-chat-scope), or every 8s if change signals are off. Used by chat.php and incident pages. */
   const buildChatEntry = (item, isNew) => {
     const entry = document.createElement('article');
     entry.className = 'dispatch-entry ' + item.role_class + (isNew ? ' new-message' : '');
@@ -640,7 +862,13 @@
         busy = false;
       }
     };
-    setInterval(poll, 8000);
+    const scope = feed.dataset.chatScope || '';
+    if (App.changes.enabled && scope) {
+      // Fetch only when this channel or thread has a new post (or on the safety refresh).
+      App.changes.on((scopes) => { if (scopes.has('*') || scopes.has(scope)) { poll(); } });
+    } else {
+      setInterval(poll, 8000);
+    }
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); } });
     if (older) {
       older.addEventListener('click', async () => {

@@ -215,6 +215,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
+            bumpChangeScopes(['g']); // every open page refreshes its badges and feeds
             logActivity($pdo, 'simulation_reset', 'Simulation reset completed', implode(', ', $selectedOptions) . ($resetState ? ', reset_state' : ''), $user, 'public/reset_simulation.php');
             $message = 'Simulation reset completed.';
             $counts = resetRowCounts($pdo);

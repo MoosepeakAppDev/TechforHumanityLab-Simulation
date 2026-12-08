@@ -544,7 +544,19 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         'userId' => (int)($user['id'] ?? 0),
         'clearDrafts' => function_exists('takeClearedDraftKeys') ? takeClearedDraftKeys() : [],
         'notifications' => $notificationState,
+        'changes' => null,
     ];
+    if ($pdo instanceof PDO && !empty($user['id']) && function_exists('storeUserChangeScopes')) {
+        try {
+            storeUserChangeScopes($pdo, $user);
+            $scopes = sessionChangeScopes();
+            if ($scopes !== null && changeSignalDir() !== null) {
+                $appConfig['changes'] = ['versions' => changeScopeVersions($scopes)];
+            }
+        } catch (Throwable $e) {
+            $appConfig['changes'] = null; // the page falls back to slow polling
+        }
+    }
     echo '<script>window.SIM_APP_CONFIG = ' . json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ';</script>';
     echo '<script src="' . htmlspecialchars(appUrl('assets/app.js') . '?v=' . (string)@filemtime(dirname(__DIR__) . '/assets/app.js')) . '"></script>';
     echo '<script>

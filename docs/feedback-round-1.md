@@ -57,18 +57,25 @@ involves two people.
 2. As Ada, the list has an “Add location” link, and Manage Map Incidents flags the incident.
 
 ### 1.7 Performance
-1. Open Chat and post from a second browser. The message appears within about 8 seconds without the page flickering or reloading.
-2. In DevTools > Network, an idle chat poll is around 100 bytes (it used to be about 25 KB every 5 seconds), and polling stops while the tab is hidden.
+1. Open Chat and post from a second browser. The message appears within about 3 seconds without the page flickering or reloading.
+2. In DevTools > Network, an idle page makes only a `changes.php` request every ~3 seconds (under 300 bytes). It used to download about 25 KB every 5 seconds. Polling stops while no tab of the browser is visible.
 3. The Live Map shows all pins, with the incident cards below paginated 12 per page.
 
 ### 2 Notifications
-1. As Sam, send Eli a direct message. Within about 15 seconds Eli sees a toast and a red badge on **Messages** in the header, on any page, including on a phone where the menu is collapsed.
+1. As Sam, send Eli a direct message. Within about 3 seconds Eli sees a toast and a red badge on **Messages** in the header, on any page, including on a phone where the menu is collapsed.
 2. Post “@Eli can you staff the shelter?” in chat. Eli gets a mention toast and the bell count goes up.
 3. Post in Sam’s sector channel. Eli (same sector) sees the **Chat** badge go up; Fay (Federal) does not.
 4. Tag EMS on a report. Eli gets “tagged you on a report”.
 5. As Rae, return Sam’s report for revision in the Red Team Queue. Sam and Eli (the collaborator) get “returned for revision”.
 6. Click the bell. The dropdown lists items with Mark read and Mark all read; Escape closes it and returns focus to the bell.
 7. Open Notifications > Mute settings, mute “@mentions”, and repeat step 2. No toast, and the bell count is unchanged; the item is still listed. Mute direct messages and repeat step 1: the Messages badge still shows.
+
+### Fast polling (follow-up to item 2)
+1. As Eli, open the Dashboard in one tab and Chat > Local / City in a second tab. In DevTools > Network (either tab), only one of the tabs requests `changes.php`, about every 3 seconds. Neither tab requests `notifications.php` or `api/chat.php` while nothing happens, apart from a safety refresh once a minute.
+2. As Sam, send Eli a direct message. Both of Eli's tabs show the Messages badge within about 3 seconds, and only one tab shows the toast.
+3. As Sam, post in Local / City. Eli's open chat tab shows the post within about 3 seconds.
+4. Close the tab that was making the `changes.php` requests. The other tab starts making them within a few seconds.
+5. Leave Eli's tabs untouched for 5 minutes. Checks slow to every ~10 seconds (every ~30 seconds after 20 minutes). Moving the mouse brings them back to every ~3 seconds.
 
 ### 3 Finding people
 1. Open the Personnel Directory. Each role shows its holder, presence (Active now / Present today / Not seen today), sector and a “Vacant role” flag. Try the search, the sector and presence filters, and “Show only filled roles”.

@@ -47,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$user['full_name'], $message, $user['id'], $channel]);
         }
         $chatMessageId = (int)$pdo->lastInsertId();
+        bumpChangeScopes([chatChangeScope($channel, $injectId)]);
         awardPoint($pdo, $user, 'chat_message', $chatMessageId);
         if ($injectId !== null) {
             $titleStmt = $pdo->prepare('SELECT title FROM map_injects WHERE id = ?');

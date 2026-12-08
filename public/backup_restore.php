@@ -391,6 +391,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
                 $removed = removeNonAdminAccounts($pdo);
                 $pdo->commit();
+                bumpChangeScopes(['g']);
                 logActivity($pdo, 'simulation_reset', 'Non-admin accounts removed', $removed . ' student/red-team account' . ($removed === 1 ? '' : 's') . ' removed before roster restore.', $user, 'public/backup_restore.php');
                 $message = $removed . ' non-admin account' . ($removed === 1 ? '' : 's') . ' removed. Administrator accounts were preserved.';
                 $nonAdminAccountCount = 0;
@@ -447,6 +448,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $restored[] = restoreObserverNotes($pdo, sectionRows($sections, 'Instructor Observer Notes')) . ' observer notes';
                 }
                 $pdo->commit();
+                bumpChangeScopes(['g']);
                 logActivity($pdo, 'backup_restored', 'Backup restore completed', implode('; ', $restored), $user, 'public/backup_restore.php');
                 $message = 'Restore completed: ' . implode(', ', $restored) . '.';
             } catch (Throwable $e) {

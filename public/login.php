@@ -62,6 +62,7 @@ if ($auth && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_action'] ?? 
         $notifyStmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url) VALUES (?, ?, ?, ?)');
         foreach ($adminStmt->fetchAll() as $admin) {
             $notifyStmt->execute([(int)$admin['id'], 'New landing page contact', $contactName . ' sent a contact request.', 'public/contact_submissions.php']);
+            bumpUserChanges([(int)$admin['id']]);
         }
 
         $contactSuccess = 'Thank you. Your message has been received.';
