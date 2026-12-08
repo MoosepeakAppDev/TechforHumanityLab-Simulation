@@ -85,7 +85,22 @@ class Auth {
             $_SESSION['user'][$field] = $account[$field];
         }
         $this->touchLastSeen((int)($_SESSION['user']['id'] ?? 0));
+        // Someone who stays signed in overnight still earns that day's point.
+        $this->awardAttendanceOncePerDay($_SESSION['user']);
         return $_SESSION['user'];
+    }
+
+    private function awardAttendanceOncePerDay(array $user): void {
+        $today = attendanceDay();
+        if (($_SESSION['attendance_day'] ?? '') === $today) {
+            return; // Already checked this session today; skip the query.
+        }
+        try {
+            awardDailyAttendancePoint($this->pdo, $user, $today);
+            $_SESSION['attendance_day'] = $today;
+        } catch (Throwable $e) {
+            // Points must never block signing in.
+        }
     }
 
     public function requireLogin(): array {
@@ -160,7 +175,7 @@ class Auth {
             'position' => $user['position'],
             'force_password_change' => (int)($user['force_password_change'] ?? 0),
         ];
-        awardPoint($this->pdo, $_SESSION['user'], 'login', null);
+        $this->awardAttendanceOncePerDay($_SESSION['user']);
 
         return $_SESSION['user'];
     }

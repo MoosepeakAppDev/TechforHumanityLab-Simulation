@@ -11,6 +11,8 @@ if (!defined('DB_PASS')) define('DB_PASS', 'sim_password');
 if (!defined('BASE_URL')) define('BASE_URL', '/');
 if (!defined('APP_DEBUG')) define('APP_DEBUG', false);
 if (!defined('ALLOW_DEMO_SEED')) define('ALLOW_DEMO_SEED', false);
+// Calendar day used for the once-per-day login/attendance point.
+if (!defined('ATTENDANCE_TIMEZONE')) define('ATTENDANCE_TIMEZONE', 'America/New_York');
 if (!defined('CHAT_CHANNELS')) define('CHAT_CHANNELS', [
     'all' => 'General Simulation',
     'local_city' => 'Local / City',

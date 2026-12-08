@@ -89,6 +89,17 @@ function appMigrations(): array {
                 migrationDropTable($pdo, 'autosave_drafts');
             },
         ],
+        // Step 1.4: one-off point awards (daily login/attendance, per-report credits).
+        '2026_12_07_03_point_award_key' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'point_events', 'award_key', 'VARCHAR(120) NULL');
+                migrationAddIndex($pdo, 'point_events', 'point_events_user_award_key', 'UNIQUE INDEX point_events_user_award_key (user_id, award_key)');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropIndex($pdo, 'point_events', 'point_events_user_award_key');
+                migrationDropColumn($pdo, 'point_events', 'award_key');
+            },
+        ],
     ];
 }
 

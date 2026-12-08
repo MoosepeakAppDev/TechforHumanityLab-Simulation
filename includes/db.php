@@ -834,14 +834,38 @@ function reportEvidenceHtml(PDO $pdo, int $reportId): string {
     return $html;
 }
 
-function awardPoint(PDO $pdo, array $user, string $eventType, ?int $relatedId = null, int $points = 1): void {
+/**
+ * Records points for students and red team members. With an $awardKey the
+ * award is made at most once per user per key (unique index), e.g.
+ * "login:2026-12-07". Returns true when a new award was recorded.
+ */
+function awardPoint(PDO $pdo, array $user, string $eventType, ?int $relatedId = null, int $points = 1, ?string $awardKey = null): bool {
     $userId = (int)($user['id'] ?? 0);
     if ($userId <= 0 || $points === 0 || !in_array(($user['role'] ?? ''), ['student', 'red_team'], true)) {
-        return;
+        return false;
     }
 
-    $stmt = $pdo->prepare('INSERT INTO point_events (user_id, event_type, points, related_id) VALUES (?, ?, ?, ?)');
-    $stmt->execute([$userId, $eventType, $points, $relatedId]);
+    if ($awardKey === null) {
+        $stmt = $pdo->prepare('INSERT INTO point_events (user_id, event_type, points, related_id) VALUES (?, ?, ?, ?)');
+        $stmt->execute([$userId, $eventType, $points, $relatedId]);
+        return true;
+    }
+    $stmt = $pdo->prepare('INSERT IGNORE INTO point_events (user_id, event_type, points, related_id, award_key) VALUES (?, ?, ?, ?, ?)');
+    $stmt->execute([$userId, $eventType, $points, $relatedId, $awardKey]);
+    return $stmt->rowCount() > 0;
+}
+
+/** Calendar day used for attendance, in ATTENDANCE_TIMEZONE if configured. */
+function attendanceDay(?DateTimeInterface $now = null): string {
+    $timezone = new DateTimeZone(defined('ATTENDANCE_TIMEZONE') ? (string)ATTENDANCE_TIMEZONE : date_default_timezone_get());
+    $now = $now ? DateTimeImmutable::createFromInterface($now) : new DateTimeImmutable('now');
+    return $now->setTimezone($timezone)->format('Y-m-d');
+}
+
+/** The login/attendance point: once per user per calendar day. */
+function awardDailyAttendancePoint(PDO $pdo, array $user, ?string $day = null): bool {
+    $day ??= attendanceDay();
+    return awardPoint($pdo, $user, 'login', null, 1, 'login:' . $day);
 }
 
 function recordStudentTaskEvent(PDO $pdo, array $user, string $eventType, ?int $simulationDay = null): void {
