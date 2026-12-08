@@ -14,12 +14,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $message = trim($_POST['message'] ?? '');
     $channel = $_POST['channel'] ?? 'all';
     $postedMessageNonce = (string)($_POST['message_nonce'] ?? '');
-    $expectedMessageNonce = (string)($_SESSION['chat_form_nonce'] ?? '');
     if (!array_key_exists($channel, CHAT_CHANNELS) || !canAccessChatChannelForUser($pdo, $user, $channel)) {
         $channel = 'all';
     }
     $lockMessage = simulationWriteLockMessage($pdo, $user, 'chat');
-    if ($expectedMessageNonce === '' || !hash_equals($expectedMessageNonce, $postedMessageNonce)) {
+    if (!consumeFormNonce('chat', $postedMessageNonce)) {
         $_SESSION['flash_error'] = 'That chat message was already submitted. Please enter a new message before sending again.';
     } elseif ($lockMessage !== null) {
         $_SESSION['flash_error'] = $lockMessage;
@@ -27,11 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $duplicateStmt = $pdo->prepare('SELECT id FROM chat_messages WHERE user_id = ? AND channel = ? AND message = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 8 SECOND) LIMIT 1');
         $duplicateStmt->execute([(int)$user['id'], $channel, $message]);
         if ($duplicateStmt->fetchColumn()) {
-            $_SESSION['chat_form_nonce'] = bin2hex(random_bytes(16));
             header('Location: ' . appUrl('public/chat.php?channel=' . urlencode($channel)));
             exit;
         }
-        $_SESSION['chat_form_nonce'] = bin2hex(random_bytes(16));
         $stmt = $pdo->prepare('INSERT INTO chat_messages (sender_name, message, user_id, channel) VALUES (?, ?, ?, ?)');
         $stmt->execute([$user['full_name'], $message, $user['id'], $channel]);
         awardPoint($pdo, $user, 'chat_message', (int)$pdo->lastInsertId());

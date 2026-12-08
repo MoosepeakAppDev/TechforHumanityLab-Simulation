@@ -96,6 +96,7 @@
       updateCsrf(payload.csrf);
       ({ response, payload } = await send());
     }
+    App.lastServerContact = Date.now();
     App.setSignedOut(response.status === 401);
     if (response.ok) {
       if (payload.csrf) {
@@ -313,6 +314,30 @@
   };
   (config.clearDrafts || []).forEach((key) => storage.remove('sim-draft:' + (config.userId || 0) + ':' + key));
   document.querySelectorAll('form[data-autosave]').forEach(initAutosave);
+
+  /* ---------- Session heartbeat ----------
+   * Every few minutes while the tab is visible (and whenever it becomes
+   * visible again) ping the server. This slides the session expiry for
+   * people reading or typing without submitting, and detects a sign-out
+   * (e.g. from another tab) before work is lost. Other features that poll
+   * (notifications) also count as activity. */
+  App.lastServerContact = Date.now();
+  const heartbeat = () => {
+    if (document.visibilityState !== 'visible' || Date.now() - App.lastServerContact < 4 * 60 * 1000) {
+      return;
+    }
+    App.lastServerContact = Date.now();
+    App.api('GET', 'public/api/session.php').catch(() => {});
+  };
+  if (config.userId) {
+    setInterval(heartbeat, 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        App.lastServerContact = 0;
+        heartbeat();
+      }
+    });
+  }
 
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {

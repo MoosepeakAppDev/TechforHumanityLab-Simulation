@@ -18,15 +18,13 @@ $availableChannels = array_filter(CHAT_CHANNELS, static function ($label, $key) 
 $lockMessage = simulationWriteLockMessage($pdo, $user, 'chat');
 $flashError = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_error']);
-if (empty($_SESSION['chat_form_nonce'])) {
-    $_SESSION['chat_form_nonce'] = bin2hex(random_bytes(16));
-}
-$chatFormNonce = $_SESSION['chat_form_nonce'];
 
 $stmt = $pdo->prepare('SELECT cm.id, cm.sender_name, cm.message, cm.channel, cm.created_at, COALESCE(u.role, (SELECT legacy_user.role FROM users legacy_user WHERE legacy_user.full_name = cm.sender_name ORDER BY legacy_user.id ASC LIMIT 1)) AS role FROM chat_messages cm LEFT JOIN users u ON u.id = cm.user_id WHERE cm.channel = ? ORDER BY cm.created_at DESC LIMIT 20');
 $stmt->execute([$channel]);
 $messages = $stmt->fetchAll();
 $ajaxRequest = !empty($_GET['ajax']);
+// One token per rendered composer, so several open tabs can all post.
+$chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
 ?>
 <!doctype html>
 <html lang="en">

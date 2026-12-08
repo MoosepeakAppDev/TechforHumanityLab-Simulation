@@ -12,10 +12,6 @@ $user = $auth->requireLogin();
 $message = '';
 $messageClass = 'success';
 $lockMessage = simulationWriteLockMessage($pdo, $user, 'private_message');
-if (empty($_SESSION['private_message_form_nonce'])) {
-    $_SESSION['private_message_form_nonce'] = bin2hex(random_bytes(16));
-}
-$privateMessageFormNonce = $_SESSION['private_message_form_nonce'];
 
 function privateMessageRecipients(PDO $pdo, array $user, string $recipientType, int $recipientUserId): array {
     $currentUserId = (int)$user['id'];
@@ -131,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $requiresMessageNonce = in_array($action, ['send', 'reply'], true);
     $postedMessageNonce = (string)($_POST['message_nonce'] ?? '');
-    $messageNonceValid = !$requiresMessageNonce || ($privateMessageFormNonce !== '' && hash_equals($privateMessageFormNonce, $postedMessageNonce));
+    $messageNonceValid = !$requiresMessageNonce || consumeFormNonce('private_message', $postedMessageNonce);
 
     if ($requiresMessageNonce && !$messageNonceValid) {
         $message = 'That message was already submitted. Please reload the page before sending it again.';
@@ -169,8 +165,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             awardPoint($pdo, $user, 'private_message_sent', $lastMessageId ?? null);
             logActivity($pdo, 'private_message_sent', 'Private message sent: ' . $subject, null, $user, 'public/messages.php');
             $message = 'Private message sent to ' . count($recipients) . ' recipient' . (count($recipients) === 1 ? '' : 's') . '.';
-            $_SESSION['private_message_form_nonce'] = bin2hex(random_bytes(16));
-            $privateMessageFormNonce = $_SESSION['private_message_form_nonce'];
         }
     } elseif ($action === 'reply') {
         $threadId = (int)($_POST['thread_id'] ?? 0);
@@ -200,8 +194,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             awardPoint($pdo, $user, 'private_message_sent', $lastMessageId ?? null);
             logActivity($pdo, 'private_message_sent', 'Private message reply: ' . $subject, null, $user, 'public/messages.php?thread_id=' . $threadId);
             $message = 'Reply sent.';
-            $_SESSION['private_message_form_nonce'] = bin2hex(random_bytes(16));
-            $privateMessageFormNonce = $_SESSION['private_message_form_nonce'];
         }
     } elseif ($action === 'mark_read') {
         $messageId = (int)($_POST['message_id'] ?? 0);
@@ -296,7 +288,7 @@ $unreadCount = (int)$unreadStmt->fetchColumn();
         </div>
         <form method="post" class="card">
           <?= csrfField() ?>
-          <input type="hidden" name="message_nonce" value="<?= htmlspecialchars($privateMessageFormNonce) ?>">
+          <input type="hidden" name="message_nonce" value="<?= htmlspecialchars(issueFormNonce('private_message')) ?>">
           <input type="hidden" name="action" value="reply">
           <input type="hidden" name="thread_id" value="<?= (int)$activeThreadId ?>">
           <label>Reply</label>
@@ -313,7 +305,7 @@ $unreadCount = (int)$unreadStmt->fetchColumn();
         </div>
         <form method="post">
           <?= csrfField() ?>
-          <input type="hidden" name="message_nonce" value="<?= htmlspecialchars($privateMessageFormNonce) ?>">
+          <input type="hidden" name="message_nonce" value="<?= htmlspecialchars(issueFormNonce('private_message')) ?>">
           <input type="hidden" name="action" value="send">
           <label>Recipient</label>
           <select name="recipient_type" id="recipient-type" required>
