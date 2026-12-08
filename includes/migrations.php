@@ -183,6 +183,15 @@ function appMigrations(): array {
                 migrationDropTable($pdo, 'report_collaborators');
             },
         ],
+        // Step 3: remember when someone dismissed the "add a profile photo" prompt.
+        '2026_12_08_07_photo_prompt' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'users', 'photo_prompt_dismissed_at', 'DATETIME NULL');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropColumn($pdo, 'users', 'photo_prompt_dismissed_at');
+            },
+        ],
     ];
 }
 

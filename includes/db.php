@@ -7,6 +7,7 @@ require_once __DIR__ . '/incidents.php';
 require_once __DIR__ . '/chat.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/notifications.php';
+require_once __DIR__ . '/people.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {

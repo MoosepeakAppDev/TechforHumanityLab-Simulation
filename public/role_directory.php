@@ -8,66 +8,123 @@ require_once __DIR__ . '/../includes/url.php';
 $pdo = getDb();
 $auth = new Auth($pdo);
 $user = $auth->requireLogin();
+$roleLabels = $auth->getRoles();
 
-$stmt = $pdo->query("SELECT u.id, u.full_name, u.role, u.position, r.id AS report_id, r.title AS report_title, r.report_day, r.status AS report_status, r.report_type, d.due_day FROM users u LEFT JOIN reports r ON r.user_id = u.id AND r.status <> 'draft' LEFT JOIN submission_deadlines d ON d.id = r.deadline_id WHERE u.is_suspended = 0 ORDER BY COALESCE(NULLIF(u.position, ''), 'Unassigned role') ASC, u.full_name ASC, r.report_day ASC, r.created_at ASC");
-$directory = [];
-foreach ($stmt->fetchAll() as $row) {
-    $position = trim((string)($row['position'] ?? '')) ?: 'Unassigned role';
-    $directory[$position][$row['id']]['user'] = [
-        'id' => (int)$row['id'],
-        'full_name' => $row['full_name'],
-        'role' => $row['role'],
-    ];
-    if (!empty($row['report_id'])) {
-        $directory[$position][$row['id']]['reports'][] = [
-            'id' => (int)$row['report_id'],
-            'title' => $row['report_title'],
-            'day' => (int)($row['due_day'] ?: $row['report_day'] ?: 0),
-            'status' => $row['report_status'],
-            'type' => $row['report_type'],
-        ];
+$filters = [
+    'q' => trim((string)($_GET['q'] ?? '')),
+    'sector' => (string)($_GET['sector'] ?? ''),
+    'presence' => in_array($_GET['presence'] ?? '', ['active', 'today'], true) ? (string)$_GET['presence'] : '',
+    'filled' => !empty($_GET['filled']),
+];
+$fullDirectory = personnelDirectory($pdo);
+$directory = filterPersonnelDirectory($fullDirectory, $filters);
+$sectors = array_values(array_unique(array_column($fullDirectory, 'sector')));
+sort($sectors);
+$filledCount = count(array_filter($fullDirectory, static fn($entry) => !$entry['vacant']));
+$presentIds = [];
+foreach ($fullDirectory as $entry) {
+    foreach ($entry['occupants'] as $occupant) {
+        if ($occupant['presence'] !== 'away') {
+            $presentIds[(int)$occupant['id']] = true;
+        }
     }
 }
 
-$roleLabels = $auth->getRoles();
+// Submitted reports per person, for the "Reports" disclosure.
+$reportsByUser = [];
+$reportStmt = $pdo->query("SELECT r.id, r.user_id, r.title, r.report_type, r.report_day, d.due_day FROM reports r LEFT JOIN submission_deadlines d ON d.id = r.deadline_id WHERE r.status <> 'draft' AND r.user_id IS NOT NULL ORDER BY r.report_day ASC, r.created_at ASC");
+foreach ($reportStmt->fetchAll() as $report) {
+    $reportsByUser[(int)$report['user_id']][] = $report;
+}
+$canTag = in_array($user['role'] ?? '', ['student', 'admin'], true) || canSubmitIncidentReports($pdo, $user);
 ?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simulation Roles &amp; Updates</title>
+  <title>Personnel Directory</title>
   <link rel="stylesheet" href="<?= htmlspecialchars(appUrl('assets/styles.css')) ?>">
 </head>
 <body>
   <header class="topbar">
-    <div><h1>Simulation Roles &amp; Updates</h1><p>Participants, incident reports, and After Action Reports</p></div>
+    <div><h1>Personnel Directory</h1><p>Who holds each role, who is here today, and how to reach them</p></div>
     <?php renderTopNav($user, $pdo); ?>
   </header>
   <main class="container">
-    <p class="form-note">Select a participant to open their profile, send an individual message, or review their submitted incident reports and After Action Report (AAR).</p>
+    <section class="metric-strip directory-metrics" aria-label="Directory summary">
+      <article><span>Roles</span><strong><?= count($fullDirectory) ?></strong></article>
+      <article><span>Filled</span><strong><?= $filledCount ?></strong></article>
+      <article><span>Vacant</span><strong><?= count($fullDirectory) - $filledCount ?></strong></article>
+      <article><span>Present today</span><strong><?= count($presentIds) ?></strong></article>
+    </section>
+
+    <form method="get" class="card directory-filters" role="search" aria-label="Filter the directory">
+      <div>
+        <label for="directory-q">Search name, role or sector</label>
+        <input id="directory-q" type="search" name="q" value="<?= htmlspecialchars($filters['q']) ?>" placeholder="e.g. Mayor, FEMA, Jordan">
+      </div>
+      <div>
+        <label for="directory-sector">Sector</label>
+        <select id="directory-sector" name="sector">
+          <option value="">All sectors</option>
+          <?php foreach ($sectors as $sector): ?>
+            <option value="<?= htmlspecialchars($sector) ?>" <?= $filters['sector'] === $sector ? 'selected' : '' ?>><?= htmlspecialchars($sector) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div>
+        <label for="directory-presence">Presence</label>
+        <select id="directory-presence" name="presence">
+          <option value="">Everyone</option>
+          <option value="today" <?= $filters['presence'] === 'today' ? 'selected' : '' ?>>Present today</option>
+          <option value="active" <?= $filters['presence'] === 'active' ? 'selected' : '' ?>>Active in the last <?= (int)PRESENCE_ACTIVE_MINUTES ?> minutes</option>
+        </select>
+      </div>
+      <label class="checkbox-row"><input type="checkbox" name="filled" value="1" <?= $filters['filled'] ? 'checked' : '' ?>> <span>Show only filled roles</span></label>
+      <div class="inline-actions">
+        <button type="submit">Apply</button>
+        <?php if ($filters['q'] !== '' || $filters['sector'] !== '' || $filters['presence'] !== '' || $filters['filled']): ?><a href="<?= htmlspecialchars(appUrl('public/role_directory.php')) ?>">Clear filters</a><?php endif; ?>
+      </div>
+    </form>
+
+    <p class="form-note" role="status"><?= count($directory) ?> role<?= count($directory) === 1 ? '' : 's' ?> shown.</p>
     <div class="role-directory-list">
-      <?php foreach ($directory as $position => $participants): ?>
-        <section class="dashboard-panel role-directory-group">
-          <div class="panel-heading"><h2><?= htmlspecialchars($position) ?></h2><span><?= count($participants) ?> participant<?= count($participants) === 1 ? '' : 's' ?></span></div>
-          <?php foreach ($participants as $participant): ?>
-            <?php $participantUser = $participant['user']; ?>
+      <?php if (!$directory): ?><p class="empty-state">No roles match these filters.</p><?php endif; ?>
+      <?php foreach ($directory as $entry): ?>
+        <section class="dashboard-panel role-directory-group <?= $entry['vacant'] ? 'is-vacant' : '' ?>" aria-labelledby="role-<?= md5($entry['position']) ?>">
+          <div class="panel-heading">
+            <h2 id="role-<?= md5($entry['position']) ?>"><?= htmlspecialchars($entry['position']) ?></h2>
+            <span class="sector-tag"><?= htmlspecialchars($entry['sector']) ?></span>
+            <?php if ($entry['vacant']): ?><span class="vacant-flag">Vacant role</span><?php endif; ?>
+          </div>
+          <?php foreach ($entry['occupants'] as $person): ?>
             <article class="role-directory-person">
-              <div>
-                <h3><a href="<?= htmlspecialchars(appUrl('public/profile.php?id=' . $participantUser['id'])) ?>"><?= htmlspecialchars($participantUser['full_name']) ?></a></h3>
-                <small><?= htmlspecialchars($roleLabels[$participantUser['role']] ?? $participantUser['role']) ?></small>
+              <div class="person-identity">
+                <?= avatarHtml($person, 'md') ?>
+                <div>
+                  <h3><a href="<?= htmlspecialchars(appUrl('public/profile.php?id=' . (int)$person['id'])) ?>"><?= htmlspecialchars($person['full_name']) ?></a></h3>
+                  <small><?= htmlspecialchars($roleLabels[$person['role']] ?? $person['role']) ?><?= $person['holding'] === 'additional' ? ' · also holds this role' : '' ?></small>
+                  <span class="presence presence-<?= htmlspecialchars($person['presence']) ?>"><span aria-hidden="true">●</span> <?= htmlspecialchars(presenceLabel($person['presence'])) ?></span>
+                </div>
               </div>
-              <div class="inline-actions">
-                <a class="button-link" href="<?= htmlspecialchars(appUrl('public/profile.php?id=' . $participantUser['id'])) ?>">Profile</a>
-                <a class="button-link" href="<?= htmlspecialchars(appUrl('public/messages.php?recipient_type=individual&recipient_id=' . $participantUser['id'])) ?>">Message</a>
-              </div>
-              <div class="role-directory-reports">
-                <?php if (empty($participant['reports'])): ?><span class="empty-state">No submitted reports yet.</span><?php endif; ?>
-                <?php foreach ($participant['reports'] as $report): ?>
-                  <?php $isAar = $report['type'] === 'aar'; ?>
-                  <a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . $report['id'])) ?>"><?= htmlspecialchars($isAar ? 'After Action Report (AAR)' : 'Day ' . $report['day'] . ' Report') ?>: <?= htmlspecialchars($report['title']) ?></a>
-                <?php endforeach; ?>
-              </div>
+              <?php if ((int)$person['id'] !== (int)$user['id']): ?>
+                <div class="inline-actions">
+                  <a class="button-link" href="<?= htmlspecialchars(appUrl('public/messages.php?recipient_type=individual&recipient_id=' . (int)$person['id'])) ?>" aria-label="Message <?= htmlspecialchars($person['full_name']) ?>">Message</a>
+                  <?php if ($canTag): ?><a class="button-link" href="<?= htmlspecialchars(appUrl('public/tag_collaborator.php?user_id=' . (int)$person['id'])) ?>" aria-label="Tag <?= htmlspecialchars($person['full_name']) ?> on a report">Tag on report</a><?php endif; ?>
+                </div>
+              <?php else: ?>
+                <span class="form-note">This is you.</span>
+              <?php endif; ?>
+              <?php $personReports = $reportsByUser[(int)$person['id']] ?? []; ?>
+              <?php if ($personReports): ?>
+                <details class="role-directory-reports">
+                  <summary>Submitted reports (<?= count($personReports) ?>)</summary>
+                  <?php foreach ($personReports as $report): ?>
+                    <a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$report['id'])) ?>"><?= htmlspecialchars($report['report_type'] === 'aar' ? 'After Action Report (AAR)' : 'Day ' . (int)($report['due_day'] ?: $report['report_day'] ?: 0) . ' Report') ?>: <?= htmlspecialchars($report['title']) ?></a>
+                  <?php endforeach; ?>
+                </details>
+              <?php endif; ?>
             </article>
           <?php endforeach; ?>
         </section>

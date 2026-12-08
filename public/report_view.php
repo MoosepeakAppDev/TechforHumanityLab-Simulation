@@ -66,6 +66,19 @@ $isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (e
           <?php if (!empty($report['is_late'])): ?><small class="error">Late submission</small><?php endif; ?>
         </div>
         <?php if (!empty($report['collaborated_roles'])): ?><p><strong>Collaborated with:</strong> <?= htmlspecialchars($report['collaborated_roles']) ?></p><?php endif; ?>
+        <?php
+          $collaboratorStmt = $pdo->prepare('SELECT u.id, u.full_name, u.profile_image_path, rc.position, rc.source FROM report_collaborators rc JOIN users u ON u.id = rc.user_id WHERE rc.report_id = ? ORDER BY u.full_name');
+          $collaboratorStmt->execute([(int)$report['id']]);
+          $reportCollaborators = $collaboratorStmt->fetchAll();
+        ?>
+        <?php if ($reportCollaborators): ?>
+          <div class="collaborator-chips" aria-label="Tagged collaborators">
+            <strong>Tagged people:</strong>
+            <?php foreach ($reportCollaborators as $collaborator): ?>
+              <a class="person-chip" href="<?= htmlspecialchars(appUrl('public/profile.php?id=' . (int)$collaborator['id'])) ?>"><?= avatarHtml($collaborator, 'sm') ?> <?= htmlspecialchars($collaborator['full_name']) ?><?= !empty($collaborator['position']) ? ' · ' . htmlspecialchars($collaborator['position']) : '' ?></a>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
         <?= reportEvidenceHtml($pdo, (int)$report['id']) ?>
         <?php if (($report['report_type'] ?? '') === 'aar'): ?><p><strong>After Action Report (AAR)</strong></p><?php endif; ?>
         <?php if (!empty($report['platform_feedback'])): ?>

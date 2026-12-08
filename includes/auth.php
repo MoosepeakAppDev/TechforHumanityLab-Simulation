@@ -391,6 +391,23 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
             $attentionHtml = '';
         }
     }
+    $photoPromptHtml = '';
+    if ($pdo instanceof PDO && function_exists('shouldPromptForPhoto') && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'profile_edit.php') {
+        try {
+            if (shouldPromptForPhoto($pdo, $user)) {
+                $photoPromptHtml = '<section class="notice-panel photo-prompt" aria-labelledby="photo-prompt-title">'
+                    . '<h2 id="photo-prompt-title">Add a profile photo</h2>'
+                    . '<p>A photo helps classmates recognise you in the personnel directory. It is optional.</p>'
+                    . '<div class="inline-actions"><a class="button-link" href="' . htmlspecialchars(appUrl('public/profile_edit.php'), ENT_QUOTES, 'UTF-8') . '">Add a photo</a>'
+                    . '<form method="post" action="' . htmlspecialchars(appUrl('public/profile_edit.php'), ENT_QUOTES, 'UTF-8') . '">'
+                    . (function_exists('csrfField') ? csrfField() : '')
+                    . '<input type="hidden" name="action" value="dismiss_photo_prompt"><input type="hidden" name="return_to" value="' . htmlspecialchars((string)(safeLoginRedirect((string)($_SERVER['REQUEST_URI'] ?? '')) ?? ''), ENT_QUOTES, 'UTF-8') . '">'
+                    . '<button type="submit" class="link-button">Not now</button></form></div></section>';
+            }
+        } catch (Throwable $e) {
+            $photoPromptHtml = '';
+        }
+    }
     $simulationStateLabel = '';
     if ($pdo instanceof PDO && function_exists('getSimulationState') && function_exists('getCurrentSimulationDay')) {
         try {
@@ -523,6 +540,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
     const universalSimulationBannerHtml = ' . json_encode($simulationBannerHtml) . ';
     const universalQuickActionsHtml = ' . json_encode($quickActionHtml) . ';
     const instructorAttentionHtml = ' . json_encode($attentionHtml) . ';
+    const photoPromptHtml = ' . json_encode($photoPromptHtml) . ';
 
     const ensureSkipLink = () => {
         const main = document.querySelector("main.container");
@@ -693,7 +711,18 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         container.prepend(banner);
     };
 
+    const addPhotoPrompt = () => {
+        const container = document.querySelector("main.container");
+        if (!photoPromptHtml || !container || document.querySelector(".photo-prompt")) {
+            return;
+        }
+        const template = document.createElement("template");
+        template.innerHTML = photoPromptHtml.trim();
+        container.prepend(template.content.firstElementChild);
+    };
+
     const initSharedChrome = () => {
+        addPhotoPrompt();
         ensureSkipLink();
         addBackLink();
         addUniversalSimulationBanner();

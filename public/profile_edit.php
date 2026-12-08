@@ -26,6 +26,14 @@ function removeProfileImage(?string $path): void {
     }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'dismiss_photo_prompt') {
+    verifyCsrfToken();
+    $pdo->prepare('UPDATE users SET photo_prompt_dismissed_at = NOW() WHERE id = ?')->execute([(int)$user['id']]);
+    $returnTo = safeLoginRedirect('/' . ltrim((string)($_POST['return_to'] ?? ''), '/'));
+    header('Location: ' . appUrl($returnTo ?? ''));
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken();
     $bio = trim($_POST['bio'] ?? '');
@@ -79,8 +87,12 @@ $profile = $stmt->fetch();
       <?php if (!empty($profile['profile_image_path'])): ?>
         <img class="profile-photo-preview" src="<?= htmlspecialchars(appResourceUrl($profile['profile_image_path'])) ?>" alt="Current profile picture">
       <?php endif; ?>
-      <label>Profile picture</label>
-      <input type="file" name="profile_image" accept="image/jpeg,image/png,image/gif,image/webp">
+      <?php if (empty($profile['profile_image_path'])): ?>
+        <?= avatarHtml(['full_name' => $user['full_name']], 'lg') ?>
+        <p class="form-note">You are using the default avatar (your initials).</p>
+      <?php endif; ?>
+      <label for="profile-image">Profile picture (optional)</label>
+      <input id="profile-image" type="file" name="profile_image" accept="image/jpeg,image/png,image/gif,image/webp">
       <p class="form-note">Upload a JPEG, PNG, GIF, or WebP image. Maximum size: 2 MB.</p>
       <label>Bio</label>
       <textarea name="bio" rows="5"><?= htmlspecialchars($profile['bio'] ?? '') ?></textarea>

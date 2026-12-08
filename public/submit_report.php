@@ -23,6 +23,13 @@ if (($user['role'] ?? '') === 'red_team' && ($aarRequested || !$reportablePositi
 $requestedPosition = trim((string)($_POST['submitting_as'] ?? $_GET['submitting_as'] ?? ''));
 $submitterPosition = in_array($requestedPosition, $reportablePositions, true) ? $requestedPosition : (string)($reportablePositions[0] ?? ($user['position'] ?? ''));
 $submitterSector = positionSectorLabel($pdo, $submitterPosition);
+$preTaggedPositions = [];
+$collaboratorId = (int)($_GET['collaborator_id'] ?? 0);
+if ($collaboratorId > 0) {
+    $collaboratorStmt = $pdo->prepare('SELECT position FROM users WHERE id = ? AND is_suspended = 0 LIMIT 1');
+    $collaboratorStmt->execute([$collaboratorId]);
+    $preTaggedPositions = array_filter([(string)$collaboratorStmt->fetchColumn()]);
+}
 $collaborationOptions = array_values(array_filter(simulationPositions($pdo), static function ($position) use ($submitterPosition) {
     return $position !== $submitterPosition;
 }));
@@ -217,7 +224,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
       <div class="checkbox-grid collaborator-grid">
         <?php foreach ($collaborationOptions as $position): ?>
           <label class="checkbox-row reset-option">
-            <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $collaboratedRoles ?? [], true) ? 'checked' : '' ?>>
+            <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $collaboratedRoles ?? $preTaggedPositions, true) ? 'checked' : '' ?>>
             <span><?= htmlspecialchars($position) ?></span>
           </label>
         <?php endforeach; ?>
