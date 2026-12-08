@@ -7,9 +7,9 @@ require_once __DIR__ . '/../includes/url.php';
 
 $pdo = getDb();
 $auth = new Auth($pdo);
-$user = $auth->requireRole(['student', 'admin']);
+$user = $auth->requireRole(['student', 'admin', 'red_team']);
 
-$stmt = $pdo->prepare('SELECT * FROM reports WHERE user_id = ? OR submitted_by_name = ? ORDER BY created_at DESC');
+$stmt = $pdo->prepare('SELECT * FROM reports WHERE user_id = ? OR (user_id IS NULL AND submitted_by_name = ?) ORDER BY created_at DESC');
 $stmt->execute([$user['id'], $user['full_name']]);
 $reports = $stmt->fetchAll();
 

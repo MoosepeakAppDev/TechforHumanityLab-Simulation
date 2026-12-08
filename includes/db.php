@@ -644,7 +644,13 @@ function canAccessChatChannelForUser(PDO $pdo, array $user, string $channel): bo
         return true;
     }
 
-    return userSectorChannel($pdo, $user) === $channel;
+    // Someone holding two positions can use the channels of both sectors.
+    foreach (userPositionNames($pdo, $user) as $position) {
+        if (positionSectorChannel($pdo, $position) === $channel) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function activeSubmissionDeadlines(PDO $pdo): array {
@@ -961,7 +967,7 @@ function generateInstructorAlerts(PDO $pdo): void {
     $state = getSimulationState($pdo);
 
     $deadlineStmt = $pdo->query('SELECT id, title, due_day, due_time FROM submission_deadlines WHERE is_active = 1 ORDER BY due_day ASC, due_time ASC, title ASC');
-    $missingStmt = $pdo->prepare('SELECT COUNT(*) FROM users u WHERE u.role = "student" AND u.is_suspended = 0 AND NOT EXISTS (SELECT 1 FROM reports r WHERE (r.user_id = u.id OR r.submitted_by_name = u.full_name) AND r.deadline_id = ? AND r.status <> "draft")');
+    $missingStmt = $pdo->prepare('SELECT COUNT(*) FROM users u WHERE u.role = "student" AND u.is_suspended = 0 AND NOT EXISTS (SELECT 1 FROM reports r WHERE (r.user_id = u.id OR (r.user_id IS NULL AND r.submitted_by_name = u.full_name)) AND r.deadline_id = ? AND r.status <> "draft")');
     foreach ($deadlineStmt->fetchAll() as $deadline) {
         $dueDay = (int)$deadline['due_day'];
         $pastDue = $currentDay > $dueDay || ($currentDay === $dueDay && !empty($deadline['due_time']) && date('H:i:s') > (string)$deadline['due_time']);
@@ -1015,7 +1021,7 @@ function generateInstructorAlerts(PDO $pdo): void {
 }
 
 function reportOwnerIds(PDO $pdo, int $reportId): array {
-    $stmt = $pdo->prepare('SELECT reports.user_id, reports.submitted_by_name, users.id AS matched_user_id FROM reports LEFT JOIN users ON users.full_name = reports.submitted_by_name WHERE reports.id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT reports.user_id, reports.submitted_by_name, users.id AS matched_user_id FROM reports LEFT JOIN users ON reports.user_id IS NULL AND users.full_name = reports.submitted_by_name WHERE reports.id = ? LIMIT 1');
     $stmt->execute([$reportId]);
     $report = $stmt->fetch();
     if (!$report) {

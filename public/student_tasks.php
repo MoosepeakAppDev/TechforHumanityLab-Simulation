@@ -29,7 +29,7 @@ function taskState(bool $complete, bool $required = true): array {
 $todayNews = studentTaskCount($pdo, 'SELECT COUNT(*) FROM news_items WHERE release_day = ?', [$currentDay]);
 $releasedIncidents = studentTaskCount($pdo, 'SELECT COUNT(*) FROM map_injects WHERE release_day <= ?', [$currentDay]);
 $chatToday = studentTaskCount($pdo, 'SELECT COUNT(*) FROM chat_messages WHERE user_id = ? AND DATE(created_at) = CURDATE()', [$userId]);
-$revisionReports = studentTaskCount($pdo, 'SELECT COUNT(*) FROM reports WHERE (user_id = ? OR submitted_by_name = ?) AND status = "needs_revision"', [$userId, $user['full_name']]);
+$revisionReports = studentTaskCount($pdo, 'SELECT COUNT(*) FROM reports WHERE (user_id = ? OR (user_id IS NULL AND submitted_by_name = ?)) AND status = "needs_revision"', [$userId, $user['full_name']]);
 $dailyReflection = dailyReflectionForDay($pdo, $userId, $currentDay);
 $aarCount = studentTaskCount($pdo, "SELECT COUNT(*) FROM reports WHERE user_id = ? AND report_type = 'aar' AND status <> 'draft'", [$userId]);
 $aarDeadline = afterActionReportDeadline($pdo);

@@ -69,7 +69,7 @@ function dashboardUnreadNotificationCount(PDO $pdo, int $userId): int {
 }
 
 function dashboardMyReports(PDO $pdo, array $user): array {
-    $stmt = $pdo->prepare('SELECT reports.*, (SELECT COUNT(*) FROM report_feedback WHERE report_id = reports.id) AS feedback_count FROM reports WHERE user_id = ? OR submitted_by_name = ? ORDER BY created_at DESC LIMIT 4');
+    $stmt = $pdo->prepare('SELECT reports.*, (SELECT COUNT(*) FROM report_feedback WHERE report_id = reports.id) AS feedback_count FROM reports WHERE user_id = ? OR (user_id IS NULL AND submitted_by_name = ?) ORDER BY created_at DESC LIMIT 4');
     $stmt->execute([$user['id'], $user['full_name']]);
     return $stmt->fetchAll();
 }
@@ -115,7 +115,7 @@ function dashboardReviewQueue(PDO $pdo): array {
 }
 
 function dashboardStudentRevisionReports(PDO $pdo, array $user): array {
-    $stmt = $pdo->prepare("SELECT id, title, status, deadline_label, report_day, updated_at, created_at FROM reports WHERE status = 'needs_revision' AND (user_id = ? OR submitted_by_name = ?) ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 5");
+    $stmt = $pdo->prepare("SELECT id, title, status, deadline_label, report_day, updated_at, created_at FROM reports WHERE status = 'needs_revision' AND (user_id = ? OR (user_id IS NULL AND submitted_by_name = ?)) ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 5");
     $stmt->execute([(int)$user['id'], $user['full_name']]);
     return $stmt->fetchAll();
 }

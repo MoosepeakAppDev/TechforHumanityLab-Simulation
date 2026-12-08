@@ -181,6 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($id > 0 && in_array($role, ['student', 'red_team', 'admin'], true) && $position !== null) {
             $stmt = $pdo->prepare('UPDATE users SET role = ?, position = ? WHERE id = ?');
             $stmt->execute([$role, $position, $id]);
+            setUserAdditionalPositions($pdo, $id, (string)$position, (array)($_POST['additional_positions'] ?? []));
             logActivity($pdo, 'user_role_changed', 'User role assignment updated', 'User #' . $id . ' set to ' . $role . ($position !== '' ? ' / ' . $position : ''), $user, 'public/manage_roles.php');
             $message = 'Role assignment updated.';
         } else {
@@ -251,6 +252,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $stmt = $pdo->query('SELECT id, full_name, email, role, position, force_password_change, is_suspended, suspension_reason, suspended_at, suspended_by_name FROM users ORDER BY full_name');
 $users = $stmt->fetchAll();
+$additionalPositions = [];
+foreach ($pdo->query('SELECT user_id, position FROM user_positions ORDER BY position')->fetchAll() as $row) {
+    $additionalPositions[(int)$row['user_id']][] = $row['position'];
+}
+// Accounts whose access role does not match their simulation role(s) see the
+// wrong dashboard (e.g. a student account holding a Red Team position).
+$roleMismatches = [];
+$nameCounts = array_count_values(array_map(static fn($member) => strtolower(trim((string)$member['full_name'])), $users));
+foreach ($users as $member) {
+    $held = array_merge(array_filter([(string)$member['position']]), $additionalPositions[(int)$member['id']] ?? []);
+    $redTeamHeld = array_filter($held, static fn($position) => isRedTeamPosition($pdo, $position));
+    if ($member['role'] === 'student' && $redTeamHeld) {
+        $roleMismatches[] = $member['full_name'] . ' holds a Red Team position but has Student access. Give them Red Team access (they keep any agency role for reports).';
+    } elseif ($member['role'] === 'red_team' && !$redTeamHeld) {
+        $roleMismatches[] = $member['full_name'] . ' has Red Team access but no Red Team position.';
+    }
+    if (($nameCounts[strtolower(trim((string)$member['full_name']))] ?? 0) > 1) {
+        $roleMismatches[] = 'More than one account is named ' . $member['full_name'] . '. If this is one person holding two roles, use a single account with an additional position instead.';
+    }
+}
+$roleMismatches = array_values(array_unique($roleMismatches));
 ?>
 <!doctype html>
 <html lang="en">
@@ -314,11 +336,17 @@ $users = $stmt->fetchAll();
         <button type="submit">Upload Class List</button>
       </form>
     </section>
+    <?php if ($roleMismatches): ?>
+      <section class="notice-panel" aria-labelledby="role-mismatch-heading">
+        <h2 id="role-mismatch-heading">Check these role assignments</h2>
+        <ul><?php foreach ($roleMismatches as $mismatch): ?><li><?= htmlspecialchars($mismatch) ?></li><?php endforeach; ?></ul>
+      </section>
+    <?php endif; ?>
     <?php foreach ($users as $member): ?>
       <article class="card <?= !empty($member['is_suspended']) ? 'danger-zone' : '' ?>">
         <h3><?= htmlspecialchars($member['full_name']) ?></h3>
         <p>
-          <?= htmlspecialchars($member['email']) ?> | <?= htmlspecialchars($member['role']) ?> | <?= htmlspecialchars(userSimulationPositionLabel($member)) ?>
+          <?= htmlspecialchars($member['email']) ?> | <?= htmlspecialchars($member['role']) ?> | <?= htmlspecialchars(userSimulationPositionLabel($member)) ?><?= !empty($additionalPositions[(int)$member['id']]) ? ' + ' . htmlspecialchars(implode(', ', $additionalPositions[(int)$member['id']])) : '' ?>
           <?= !empty($member['force_password_change']) ? ' | password change required' : '' ?>
           <?= !empty($member['is_suspended']) ? ' | suspended' : '' ?>
         </p>
@@ -341,6 +369,12 @@ $users = $stmt->fetchAll();
             <option value="" <?= trim((string)$member['position']) === '' ? 'selected' : '' ?>>No simulation role (administrators)</option>
             <?php foreach (simulationPositions($pdo) as $position): ?>
               <option value="<?= htmlspecialchars($position) ?>" <?= $member['position'] === $position ? 'selected' : '' ?>><?= htmlspecialchars($position) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <label for="additional-positions-<?= (int)$member['id'] ?>">Additional simulation roles (one person covering two positions)</label>
+          <select id="additional-positions-<?= (int)$member['id'] ?>" name="additional_positions[]" multiple size="4" class="simulation-role-select">
+            <?php foreach (simulationPositions($pdo) as $position): ?>
+              <option value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $additionalPositions[(int)$member['id']] ?? [], true) ? 'selected' : '' ?>><?= htmlspecialchars($position) ?></option>
             <?php endforeach; ?>
           </select>
           <button type="submit">Update Access</button>

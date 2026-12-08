@@ -127,6 +127,10 @@ final class TestEnv {
         static $hash = null;
         $hash ??= password_hash(TEST_PASSWORD, PASSWORD_DEFAULT, ['cost' => 4]);
         $email = strtolower(preg_replace('/[^a-z0-9]+/i', '.', $name)) . '@test.local';
+        $suffix = 1;
+        while ((int)self::scalar('SELECT COUNT(*) FROM users WHERE email = ?', [$email]) > 0) {
+            $email = strtolower(preg_replace('/[^a-z0-9]+/i', '.', $name)) . '.' . (++$suffix) . '@test.local';
+        }
         $stmt = self::$pdo->prepare('INSERT INTO users (full_name, email, password_hash, role, position) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([$name, $email, $hash, $role, $position]);
         $id = (int)self::$pdo->lastInsertId();

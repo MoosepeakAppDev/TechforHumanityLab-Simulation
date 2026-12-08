@@ -8,7 +8,7 @@ require_once __DIR__ . '/../includes/security.php';
 
 $pdo = getDb();
 $auth = new Auth($pdo);
-$user = $auth->requireRole(['student', 'admin']);
+$user = $auth->requireRole(['student', 'admin', 'red_team']);
 $reportId = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 $message = '';
 $messageClass = 'success';
@@ -16,7 +16,7 @@ $lockMessage = ($user['role'] === 'student') ? simulationWriteLockMessage($pdo, 
 $currentDay = getCurrentSimulationDay($pdo);
 $evidenceOptions = releasedReportEvidenceOptions($pdo, $currentDay);
 
-$stmt = $pdo->prepare('SELECT * FROM reports WHERE id = ? AND (user_id = ? OR submitted_by_name = ?) LIMIT 1');
+$stmt = $pdo->prepare('SELECT * FROM reports WHERE id = ? AND (user_id = ? OR (user_id IS NULL AND submitted_by_name = ?)) LIMIT 1');
 $stmt->execute([$reportId, (int)$user['id'], $user['full_name']]);
 $report = $stmt->fetch();
 

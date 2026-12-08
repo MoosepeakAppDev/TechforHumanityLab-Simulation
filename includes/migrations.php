@@ -15,6 +15,11 @@
 //    helpers below, which check before changing anything).
 
 function migrationTableExists(PDO $pdo, string $table): bool {
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?");
+        $stmt->execute([$table]);
+        return (int)$stmt->fetchColumn() > 0;
+    }
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?');
     $stmt->execute([$table]);
     return (int)$stmt->fetchColumn() > 0;
@@ -98,6 +103,21 @@ function appMigrations(): array {
             'down' => static function (PDO $pdo): void {
                 migrationDropIndex($pdo, 'point_events', 'point_events_user_award_key');
                 migrationDropColumn($pdo, 'point_events', 'award_key');
+            },
+        ],
+        // Step 1.5: one account can hold more than one simulation position.
+        '2026_12_07_04_user_positions' => [
+            'up' => static function (PDO $pdo): void {
+                $pdo->exec('CREATE TABLE IF NOT EXISTS user_positions (
+                    user_id INT NOT NULL,
+                    position VARCHAR(255) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, position),
+                    INDEX user_positions_position (position)
+                )');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'user_positions');
             },
         ],
     ];

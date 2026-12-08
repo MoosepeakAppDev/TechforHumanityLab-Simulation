@@ -13,7 +13,7 @@ $reportId = (int)($_GET['id'] ?? 0);
 $reportSql = 'SELECT reports.*, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id WHERE reports.id = ?';
 $params = [$reportId];
 if (!in_array($user['role'] ?? '', ['admin', 'red_team'], true)) {
-    $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR reports.submitted_by_name = ? )";
+    $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?) )";
     $params[] = (int)$user['id'];
     $params[] = (string)$user['full_name'];
 }
@@ -26,7 +26,7 @@ if ($report) {
     $feedbackStmt->execute([$reportId]);
     $feedback = $feedbackStmt->fetchAll();
 }
-$isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (string)($report['submitted_by_name'] ?? '') === (string)$user['full_name']);
+$isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (empty($report['user_id']) && (string)($report['submitted_by_name'] ?? '') === (string)$user['full_name']));
 ?>
 <!doctype html>
 <html lang="en">

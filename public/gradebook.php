@@ -11,13 +11,13 @@ $user = $auth->requireRole(['admin']);
 
 $students = $pdo->query("SELECT id, full_name, email, position, role, is_suspended FROM users WHERE role = 'student' ORDER BY full_name ASC")->fetchAll();
 $rows = [];
-$reportStmt = $pdo->prepare('SELECT COUNT(*) AS total_reports, SUM(status = "draft") AS drafts, SUM(status = "needs_revision") AS needs_revision, SUM(status IN ("accepted", "finalized")) AS accepted_finalized, SUM(is_late = 1) AS late_reports FROM reports WHERE user_id = ? OR submitted_by_name = ?');
-$rubricStmt = $pdo->prepare('SELECT AVG(score / max_score * 100) FROM report_rubric_score_items rsi JOIN reports r ON r.id = rsi.report_id WHERE r.user_id = ? OR r.submitted_by_name = ?');
-$legacyRubricStmt = $pdo->prepare('SELECT AVG((rs.accuracy + rs.timeliness + rs.collaboration + rs.clarity + rs.evidence_use) / 5 * 20) FROM report_rubric_scores rs JOIN reports r ON r.id = rs.report_id WHERE r.user_id = ? OR r.submitted_by_name = ?');
+$reportStmt = $pdo->prepare('SELECT COUNT(*) AS total_reports, SUM(status = "draft") AS drafts, SUM(status = "needs_revision") AS needs_revision, SUM(status IN ("accepted", "finalized")) AS accepted_finalized, SUM(is_late = 1) AS late_reports FROM reports WHERE user_id = ? OR (user_id IS NULL AND submitted_by_name = ?)');
+$rubricStmt = $pdo->prepare('SELECT AVG(score / max_score * 100) FROM report_rubric_score_items rsi JOIN reports r ON r.id = rsi.report_id WHERE r.user_id = ? OR (r.user_id IS NULL AND r.submitted_by_name = ?)');
+$legacyRubricStmt = $pdo->prepare('SELECT AVG((rs.accuracy + rs.timeliness + rs.collaboration + rs.clarity + rs.evidence_use) / 5 * 20) FROM report_rubric_scores rs JOIN reports r ON r.id = rs.report_id WHERE r.user_id = ? OR (r.user_id IS NULL AND r.submitted_by_name = ?)');
 $pointsStmt = $pdo->prepare('SELECT COALESCE(SUM(points), 0) FROM point_events WHERE user_id = ?');
 $reflectionStmt = $pdo->prepare('SELECT COUNT(*) AS total, MAX(id) AS latest_id FROM student_reflections WHERE user_id = ? OR student_name = ?');
 $noteStmt = $pdo->prepare('SELECT COUNT(*) FROM observer_notes WHERE (target_type = "student" AND target_id = ?) OR target_label = ?');
-$feedbackStmt = $pdo->prepare('SELECT COUNT(*) FROM report_feedback rf JOIN reports r ON r.id = rf.report_id WHERE r.user_id = ? OR r.submitted_by_name = ?');
+$feedbackStmt = $pdo->prepare('SELECT COUNT(*) FROM report_feedback rf JOIN reports r ON r.id = rf.report_id WHERE r.user_id = ? OR (r.user_id IS NULL AND r.submitted_by_name = ?)');
 
 foreach ($students as $student) {
     $reportStmt->execute([(int)$student['id'], $student['full_name']]);

@@ -8,10 +8,20 @@ require_once __DIR__ . '/../includes/security.php';
 
 $pdo = getDb();
 $auth = new Auth($pdo);
-$user = $auth->requireRole(['student', 'admin']);
+$user = $auth->requireRole(['student', 'admin', 'red_team']);
 $roleLabels = $auth->getRoles();
 $submitterRole = $roleLabels[$user['role']] ?? $user['role'];
-$submitterPosition = (string)($user['position'] ?? '');
+$aarRequested = !empty($_GET['aar']) || !empty($_POST['aar']) || !empty($_GET['after_action_review']) || !empty($_POST['after_action_review']);
+// Positions this account may report as. Someone covering two roles picks one;
+// red team members may only file incident reports for an agency role they hold.
+$reportablePositions = ($user['role'] ?? '') === 'red_team' ? userAgencyPositions($pdo, $user) : userPositionNames($pdo, $user);
+$accessDenied = null;
+if (($user['role'] ?? '') === 'red_team' && ($aarRequested || !$reportablePositions)) {
+    http_response_code(403);
+    $accessDenied = 'Red team members review incident reports. You can only file an incident report for an agency or sector role you also hold.';
+}
+$requestedPosition = trim((string)($_POST['submitting_as'] ?? $_GET['submitting_as'] ?? ''));
+$submitterPosition = in_array($requestedPosition, $reportablePositions, true) ? $requestedPosition : (string)($reportablePositions[0] ?? ($user['position'] ?? ''));
 $submitterSector = positionSectorLabel($pdo, $submitterPosition);
 $collaborationOptions = array_values(array_filter(simulationPositions($pdo), static function ($position) use ($submitterPosition) {
     return $position !== $submitterPosition;
@@ -41,7 +51,7 @@ if ($prefilledTitle === '' && $aarMode) {
     $prefilledTitle = 'Day ' . (int)$selectedDeadline['due_day'] . ' Status Update - ' . $submitterPosition;
 }
 
-$message = '';
+$message = $accessDenied ?? '';
 $autosaveKey = 'report:new:' . ($aarMode ? 'aar' : ($statusUpdateMode ? 'status' : 'incident')) . ':' . ($aarMode ? 0 : $selectedInjectId);
 $duplicateWarning = null;
 $submissionToken = newSubmissionToken();
@@ -52,7 +62,7 @@ if ($aarMode && $user['role'] === 'student' && $currentDay !== 5) {
     http_response_code(403);
     $lockMessage = 'The After Action Report (AAR) is available on simulation Day 5.';
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
     verifyCsrfToken();
     $title = trim($_POST['title'] ?? '');
     $body = trim($_POST['body'] ?? '');
@@ -156,7 +166,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <main class="container">
     <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
     <?php if ($message && $message !== $lockMessage): ?><p class="<?= strpos($message, 'Report submitted successfully') === 0 || strpos($message, 'Draft saved') === 0 ? 'success' : 'error' ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
-    <?php if (!$aarMode || !$lockMessage): ?>
+    <?php if ($accessDenied): ?><p class="error" role="alert"><?= htmlspecialchars($accessDenied) ?></p><?php endif; ?>
+    <?php if (!$accessDenied && (!$aarMode || !$lockMessage)): ?>
     <?php if ($duplicateWarning): ?>
       <section class="notice-panel" role="alert">
         <h2>This incident already has a report</h2>
@@ -210,6 +221,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </label>
         <?php endforeach; ?>
       </div>
+      <?php if (count($reportablePositions) > 1): ?>
+        <label for="submitting-as">Submitting as</label>
+        <select id="submitting-as" name="submitting_as">
+          <?php foreach ($reportablePositions as $position): ?>
+            <option value="<?= htmlspecialchars($position) ?>" <?= $position === $submitterPosition ? 'selected' : '' ?>><?= htmlspecialchars($position) ?> (<?= htmlspecialchars(positionSectorLabel($pdo, $position)) ?>)</option>
+          <?php endforeach; ?>
+        </select>
+        <p class="form-note">You hold more than one simulation role. Choose the role this report is filed under.</p>
+      <?php endif; ?>
       <p class="form-note">Submission metadata: <?= htmlspecialchars($submitterRole) ?> · <?= htmlspecialchars($submitterPosition) ?> · <?= htmlspecialchars($submitterSector) ?></p>
       <h3>Linked Evidence</h3>
       <p class="form-note">Select the released news articles and map incidents this report responds to or uses as evidence.</p>

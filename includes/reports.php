@@ -64,14 +64,58 @@ function reportParticipantCondition(PDO $pdo, array $user, string $alias = 'repo
     return [implode(' OR ', $conditions), $params];
 }
 
-/** The user's simulation positions (primary first). */
+/** The user's simulation positions: primary first, then any additional ones. */
 function userPositionNames(PDO $pdo, array $user): array {
-    $positions = [];
+    static $cache = [];
+    $userId = (int)($user['id'] ?? 0);
     $primary = trim((string)($user['position'] ?? ''));
-    if ($primary !== '') {
-        $positions[] = $primary;
+    $cacheKey = $userId . '|' . $primary;
+    if (isset($cache[$cacheKey])) {
+        return $cache[$cacheKey];
     }
-    return $positions;
+    $positions = $primary !== '' ? [$primary] : [];
+    if ($userId > 0 && migrationTableExists($pdo, 'user_positions')) {
+        $stmt = $pdo->prepare('SELECT position FROM user_positions WHERE user_id = ? ORDER BY position ASC');
+        $stmt->execute([$userId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $position) {
+            if (!in_array($position, $positions, true)) {
+                $positions[] = (string)$position;
+            }
+        }
+    }
+    return $cache[$cacheKey] = $positions;
+}
+
+function isRedTeamPosition(PDO $pdo, string $position): bool {
+    return stripos(trim($position), 'Red Team') === 0 || positionSectorChannel($pdo, $position) === 'red_team_ops';
+}
+
+/**
+ * Positions the user can file incident reports for. Students: all of theirs.
+ * Red team: only agency/sector positions they also hold (not "Red Team N").
+ * Admins: their own positions, or none required.
+ */
+function userAgencyPositions(PDO $pdo, array $user): array {
+    return array_values(array_filter(userPositionNames($pdo, $user), static fn($position) => !isRedTeamPosition($pdo, $position)));
+}
+
+function canSubmitIncidentReports(PDO $pdo, array $user): bool {
+    $role = (string)($user['role'] ?? '');
+    if (in_array($role, ['student', 'admin'], true)) {
+        return true;
+    }
+    return $role === 'red_team' && userAgencyPositions($pdo, $user) !== [];
+}
+
+/** Replaces a user's additional positions (the primary stays in users.position). */
+function setUserAdditionalPositions(PDO $pdo, int $userId, string $primary, array $positions): void {
+    $valid = simulationPositions($pdo);
+    $positions = array_values(array_unique(array_filter(array_map('trim', $positions), static fn($p) => $p !== '' && $p !== $primary && in_array($p, $valid, true))));
+    $pdo->prepare('DELETE FROM user_positions WHERE user_id = ?')->execute([$userId]);
+    $insert = $pdo->prepare('INSERT INTO user_positions (user_id, position) VALUES (?, ?)');
+    foreach ($positions as $position) {
+        $insert->execute([$userId, $position]);
+    }
 }
 
 /** True when saving the edit form would not change anything about the report. */

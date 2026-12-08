@@ -79,6 +79,7 @@ function manageSimulationPosition(PDO $pdo, array $actor, string $action, int $i
                 }
                 $pdo->prepare('UPDATE simulation_positions SET name = ? WHERE id = ?')->execute([$name, $id]);
                 $pdo->prepare('UPDATE users SET position = ? WHERE position = ?')->execute([$name, $current['name']]);
+                moveAdditionalPositionHolders($pdo, $current['name'], $name);
                 $result = 'Position updated: ' . $current['name'] . ' → ' . $name;
             }
             $result .= ' (Sector: ' . CHAT_CHANNELS[$sector] . ').';
@@ -93,12 +94,13 @@ function manageSimulationPosition(PDO $pdo, array $actor, string $action, int $i
             }
             $count = $pdo->prepare('SELECT COUNT(*) FROM users WHERE position = ?');
             $count->execute([$current['name']]);
-            $assigned = (int)$count->fetchColumn();
+            $assigned = (int)$count->fetchColumn() + countAdditionalPositionHolders($pdo, $current['name']);
             if ($assigned > 0 && !$replacement) {
                 throw new RuntimeException('This position has assigned users. Choose a replacement or reassign them in Manage Roles first.');
             }
             if ($replacement) {
                 $pdo->prepare('UPDATE users SET position = ? WHERE position = ?')->execute([$replacement['name'], $current['name']]);
+                moveAdditionalPositionHolders($pdo, $current['name'], $replacement['name']);
             }
             $pdo->prepare('UPDATE simulation_positions SET is_active = 0 WHERE id = ?')->execute([$id]);
             $result = 'Position retired: ' . $current['name'] . '. ' . $assigned . ' users reassigned' . ($replacement ? ' to ' . $replacement['name'] : '') . '.';
@@ -132,4 +134,33 @@ function restorePositionCatalog(PDO $pdo, array $rows): int {
         $count++;
     }
     return $count;
+}
+
+// Additional positions (user_positions) follow catalog renames and retirements.
+function countAdditionalPositionHolders(PDO $pdo, string $position): int {
+    if (!migrationTableExists($pdo, 'user_positions')) {
+        return 0;
+    }
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM user_positions WHERE position = ?');
+    $stmt->execute([$position]);
+    return (int)$stmt->fetchColumn();
+}
+
+function moveAdditionalPositionHolders(PDO $pdo, string $from, string $to): void {
+    if (!migrationTableExists($pdo, 'user_positions')) {
+        return;
+    }
+    $holders = $pdo->prepare('SELECT user_id FROM user_positions WHERE position = ?');
+    $holders->execute([$from]);
+    $has = $pdo->prepare('SELECT COUNT(*) FROM user_positions WHERE user_id = ? AND position = ?');
+    $primary = $pdo->prepare('SELECT position FROM users WHERE id = ?');
+    $insert = $pdo->prepare('INSERT INTO user_positions (user_id, position) VALUES (?, ?)');
+    foreach ($holders->fetchAll(PDO::FETCH_COLUMN) as $userId) {
+        $has->execute([$userId, $to]);
+        $primary->execute([$userId]);
+        if ((int)$has->fetchColumn() === 0 && (string)$primary->fetchColumn() !== $to) {
+            $insert->execute([$userId, $to]);
+        }
+    }
+    $pdo->prepare('DELETE FROM user_positions WHERE position = ?')->execute([$from]);
 }

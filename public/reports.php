@@ -24,7 +24,7 @@ if (in_array($user['role'] ?? '', ['admin', 'red_team'], true)) {
         $conditions[] = "reports.status = 'finalized'";
     }
 } else {
-    $conditions[] = "(reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR reports.submitted_by_name = ?)";
+    $conditions[] = "(reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?))";
     $params[] = (int)$user['id'];
     $params[] = (string)$user['full_name'];
     if ($statusFilter === 'in_progress') {

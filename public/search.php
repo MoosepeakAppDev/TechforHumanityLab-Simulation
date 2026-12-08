@@ -110,7 +110,7 @@ if ($query !== '' && strlen($query) < 2) {
     $reportSql = 'SELECT reports.id, reports.title, reports.body, reports.status, reports.report_day, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id WHERE (reports.title LIKE ? OR reports.body LIKE ? OR reports.submitter_position LIKE ?)';
     $reportParams = [$like, $like, $like];
     if (!$isInstructor) {
-        $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR reports.submitted_by_name = ?)";
+        $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?))";
         $reportParams[] = (int)$user['id'];
         $reportParams[] = (string)$user['full_name'];
     }

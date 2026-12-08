@@ -280,6 +280,12 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         $groups['Simulation'][] = ['Daily Reflection', appUrl('public/reflection.php')];
     }
 
+    if ($role === 'red_team' && $pdo instanceof PDO && function_exists('canSubmitIncidentReports') && canSubmitIncidentReports($pdo, $user)) {
+        // Red team member who also covers an agency role.
+        $groups['Simulation'][] = ['Submit Report', appUrl('public/submit_report.php')];
+        $groups['Simulation'][] = ['My Reports', appUrl('public/my_reports.php')];
+    }
+
     if ($role !== 'admin') {
         $groups['Simulation'][] = ['Quick Start', appUrl('public/student_quickstart.php')];
         $groups['Simulation'][] = ['Briefing', appUrl('public/briefing.php')];
