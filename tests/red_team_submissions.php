@@ -78,10 +78,25 @@ $r->post('public/red_team_queue.php', ['action' => 'quick_review', 'report_id' =
 check($r->contains('cannot review your own submission') && TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'submitted', 'Red team cannot accept their own AAR');
 $r->post('public/review_reports.php', ['id' => $aar['id'], 'status' => 'accepted']);
 check($r->status === 403, 'Review page also refuses self-review');
+// Red team AARs go to instructors only: another red team member is refused too.
 $r2 = (new Browser())->login($red2);
 $r2->get('public/red_team_queue.php');
+check($r2->contains('Red team AARs are reviewed by instructors only'), 'Queue shows other red team members a note instead of a review form for a red team AAR');
 $r2->post('public/red_team_queue.php', ['action' => 'quick_review', 'report_id' => $aar['id'], 'status' => 'accepted', 'preset' => 'solid']);
-check(TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'accepted', 'Another reviewer can accept it');
+check($r2->contains('reviewed by instructors only') && TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'submitted', 'Another red team member cannot accept a red team AAR');
+$r2->post('public/review_reports.php', ['id' => $aar['id'], 'status' => 'accepted']);
+check($r2->status === 403 && TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'submitted', 'Review page refuses red team peer review of an AAR');
+$r2->get('public/report_feedback.php?report_id=' . $aar['id']);
+$r2->post('public/report_feedback.php?report_id=' . $aar['id'], ['report_id' => $aar['id'], 'feedback' => 'Peer note', 'status' => 'accepted']);
+check((int)TestEnv::scalar('SELECT COUNT(*) FROM report_feedback WHERE report_id = ?', [$aar['id']]) === 0 && TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'submitted', 'Detailed feedback page refuses red team peer review of an AAR');
+$ad->get('public/red_team_queue.php');
+$ad->post('public/red_team_queue.php', ['action' => 'bulk_assign', 'report_ids' => [$aar['id']], 'reviewer_id' => $red2['id']]);
+check(TestEnv::scalar('SELECT assigned_reviewer_id FROM reports WHERE id = ?', [$aar['id']]) === null && $ad->contains('cannot review the selected report'), 'A red team AAR cannot be assigned to a red team reviewer');
+$ad->post('public/red_team_queue.php', ['action' => 'quick_review', 'report_id' => $aar['id'], 'status' => 'accepted', 'preset' => 'solid']);
+check(TestEnv::scalar('SELECT status FROM reports WHERE id = ?', [$aar['id']]) === 'accepted', 'An instructor can accept a red team AAR');
+$ad->get('public/report_feedback.php?report_id=' . $aar['id']);
+$ad->post('public/report_feedback.php?report_id=' . $aar['id'], ['report_id' => $aar['id'], 'feedback' => 'Instructor note', 'status' => 'accepted']);
+check((int)TestEnv::scalar('SELECT COUNT(*) FROM report_feedback WHERE report_id = ?', [$aar['id']]) === 1, 'An instructor can leave detailed feedback on a red team AAR');
 $studentReportId = (int)TestEnv::scalar("SELECT id FROM reports WHERE title = 'Student report'");
 $r->get('public/red_team_queue.php');
 $r->post('public/red_team_queue.php', ['action' => 'quick_review', 'report_id' => $studentReportId, 'status' => 'needs_revision', 'preset' => 'solid', 'feedback' => 'More evidence']);

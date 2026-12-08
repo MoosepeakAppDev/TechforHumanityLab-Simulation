@@ -47,10 +47,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'bulk_assign') {
         $reportIds = array_values(array_filter(array_map('intval', (array)($_POST['report_ids'] ?? []))));
         $reviewerId = (int)($_POST['reviewer_id'] ?? 0);
-        $reviewerStmt = $pdo->prepare('SELECT full_name FROM users WHERE id = ? AND role IN ("admin", "red_team") AND is_suspended = 0 LIMIT 1');
+        $reviewerStmt = $pdo->prepare('SELECT id, full_name, role FROM users WHERE id = ? AND role IN ("admin", "red_team") AND is_suspended = 0 LIMIT 1');
         $reviewerStmt->execute([$reviewerId]);
-        $reviewerName = (string)$reviewerStmt->fetchColumn();
-        if (!$reportIds || $reviewerName === '') {
+        $reviewer = $reviewerStmt->fetch() ?: [];
+        $reviewerName = (string)($reviewer['full_name'] ?? '');
+        // Never assign a report to a reviewer who may not review it (own work, red team AARs).
+        $skipped = 0;
+        if ($reviewer) {
+            $reportIds = array_values(array_filter($reportIds, static function ($reportId) use ($pdo, $reviewer, &$skipped) {
+                $ok = canReviewReport($reviewer, reviewContextForReport($pdo, (int)$reportId));
+                $skipped += $ok ? 0 : 1;
+                return $ok;
+            }));
+        }
+        if ($reviewerName !== '' && !$reportIds && $skipped > 0) {
+            $message = $reviewerName . ' cannot review the selected report' . ($skipped === 1 ? '' : 's') . ' (their own work, or a red team AAR, which instructors review).';
+            $messageClass = 'error';
+        } elseif (!$reportIds || $reviewerName === '') {
             $message = 'Choose at least one report and a reviewer.';
             $messageClass = 'error';
         } else {
@@ -59,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $update->execute([$reviewerId, $reviewerName, $reportId]);
             }
             logActivity($pdo, 'report_reviewed', count($reportIds) . ' report' . (count($reportIds) === 1 ? '' : 's') . ' assigned to ' . $reviewerName, null, $user, 'public/red_team_queue.php');
-            $message = 'Reviewer assignment saved.';
+            $message = 'Reviewer assignment saved.' . ($skipped > 0 ? ' ' . $skipped . ' report' . ($skipped === 1 ? ' was' : 's were') . ' skipped because ' . $reviewerName . ' cannot review ' . ($skipped === 1 ? 'it' : 'them') . ' (own work, or a red team AAR, which instructors review).' : '');
         }
     } elseif ($action === 'quick_review') {
         $reportId = (int)($_POST['report_id'] ?? 0);
@@ -70,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'Choose a valid report and status.';
             $messageClass = 'error';
         } else {
-            $reportStmt = $pdo->prepare('SELECT title, status, user_id FROM reports WHERE id = ? LIMIT 1');
+            $reportStmt = $pdo->prepare('SELECT r.title, r.status, r.user_id, r.report_type, u.role AS author_role FROM reports r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? LIMIT 1');
             $reportStmt->execute([$reportId]);
             $reportRow = $reportStmt->fetch() ?: [];
             $reportTitle = (string)($reportRow['title'] ?? '');
@@ -78,8 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($reportTitle === '') {
                 $message = 'Report not found.';
                 $messageClass = 'error';
-            } elseif (!canReviewReport($user, $reportRow)) {
-                $message = 'You cannot review your own submission. Another reviewer will review it.';
+            } elseif (($refusal = reviewRefusalReason($user, $reportRow)) !== null) {
+                $message = $refusal;
                 $messageClass = 'error';
             } else {
                 $update = $pdo->prepare('UPDATE reports SET status = ?, assigned_reviewer_id = ?, assigned_reviewer_name = ? WHERE id = ?');
@@ -146,7 +159,7 @@ if ($assignedFilter === 'mine') {
     $where[] = 'reports.assigned_reviewer_id IS NULL';
 }
 
-$sql = 'SELECT reports.*, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id';
+$sql = 'SELECT reports.*, users.role AS author_role, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id';
 if ($where) {
     $sql .= ' WHERE ' . implode(' AND ', $where);
 }
@@ -155,7 +168,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $reports = $stmt->fetchAll();
 $reviewers = $pdo->query('SELECT id, full_name, role FROM users WHERE role IN ("admin", "red_team") AND is_suspended = 0 ORDER BY role DESC, full_name ASC')->fetchAll();
-$nextReport = $reports[0] ?? null;
+$nextReport = array_values(array_filter($reports, static fn($report) => canReviewReport($user, $report)))[0] ?? null;
 $templates = [
     'Please revise with clearer evidence from the news articles and map incidents.',
     'Please clarify which roles collaborated and how the recommendation was reached.',
@@ -250,6 +263,9 @@ $templates = [
           <?= reportEvidenceHtml($pdo, (int)$report['id']) ?>
           <?= reportLifecycleHtml((string)$report['status']) ?>
 
+          <?php if (($cardRefusal = reviewRefusalReason($user, $report)) !== null): ?>
+          <p class="form-note"><?= htmlspecialchars($cardRefusal) ?></p>
+          <?php else: ?>
           <form method="post" class="quick-review-form">
             <?= csrfField() ?>
             <input type="hidden" name="action" value="quick_review">
@@ -286,6 +302,7 @@ $templates = [
               <a class="button-link" href="<?= htmlspecialchars(appUrl('public/report_feedback.php?report_id=' . (int)$report['id'])) ?>">Detailed Review</a>
             </div>
           </form>
+          <?php endif; ?>
         </article>
       <?php endforeach; ?>
     </section>

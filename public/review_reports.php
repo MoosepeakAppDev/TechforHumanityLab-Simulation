@@ -17,11 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
     $status = trim($_POST['status'] ?? 'submitted');
     $addToTimeline = !empty($_POST['add_to_timeline']);
-    $ownerStmt = $pdo->prepare('SELECT user_id FROM reports WHERE id = ? LIMIT 1');
-    $ownerStmt->execute([$id]);
-    if (!canReviewReport($user, ['user_id' => $ownerStmt->fetchColumn()])) {
+    $refusal = reviewRefusalReason($user, reviewContextForReport($pdo, $id));
+    if ($refusal !== null) {
         http_response_code(403);
-        exit('You cannot review your own submission.');
+        exit($refusal);
     }
     if ($lockMessage === null && in_array($status, $allowedStatuses, true)) {
         $reportStmt = $pdo->prepare('SELECT title, body, status FROM reports WHERE id = ? LIMIT 1');
@@ -50,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$stmt = $pdo->query("SELECT reports.*, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id ORDER BY CASE reports.status WHEN 'draft' THEN 1 WHEN 'submitted' THEN 2 WHEN 'under_review' THEN 3 WHEN 'needs_revision' THEN 4 WHEN 'accepted' THEN 5 WHEN 'rejected' THEN 6 WHEN 'finalized' THEN 7 ELSE 8 END, reports.created_at DESC");
+$stmt = $pdo->query("SELECT reports.*, users.role AS author_role, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id ORDER BY CASE reports.status WHEN 'draft' THEN 1 WHEN 'submitted' THEN 2 WHEN 'under_review' THEN 3 WHEN 'needs_revision' THEN 4 WHEN 'accepted' THEN 5 WHEN 'rejected' THEN 6 WHEN 'finalized' THEN 7 ELSE 8 END, reports.created_at DESC");
 $reports = $stmt->fetchAll();
 $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ? ORDER BY created_at DESC LIMIT 2');
 $versionCountStmt = $pdo->prepare('SELECT COUNT(*) FROM report_versions WHERE report_id = ?');
@@ -117,8 +116,8 @@ $rubricAvgStmt = $pdo->prepare('SELECT AVG((accuracy + timeliness + collaboratio
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
-        <?php if (!canReviewReport($user, $report)): ?>
-          <p class="form-note">This is your own submission, so another reviewer must review it.</p>
+        <?php if (($refusal = reviewRefusalReason($user, $report)) !== null): ?>
+          <p class="form-note"><?= htmlspecialchars($refusal) ?></p>
         <?php else: ?>
         <form method="post">
           <?= csrfField() ?>

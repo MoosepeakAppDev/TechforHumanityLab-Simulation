@@ -247,10 +247,41 @@ function plainReportText(?string $text): string {
  * review anything; red team members can review anyone's work except their own
  * (their own reflections, AARs or agency reports go to another reviewer).
  */
-function canReviewReport(array $user, array $report): bool {
+/** Whether a report is a red team member's AAR, which only instructors review. */
+function isRedTeamAar(array $report): bool {
+    return ($report['report_type'] ?? '') === 'aar' && ($report['author_role'] ?? '') === 'red_team';
+}
+
+/**
+ * Why $user may not review $report, or null when they may. $report needs
+ * user_id, report_type and author_role (see reviewContextForReport()).
+ * Instructors review everything; red team reviews other people's work
+ * except red team AARs, which go to instructors only.
+ */
+function reviewRefusalReason(array $user, array $report): ?string {
     $role = $user['role'] ?? '';
     if ($role === 'admin') {
-        return true;
+        return null;
     }
-    return $role === 'red_team' && (int)($report['user_id'] ?? 0) !== (int)($user['id'] ?? 0);
+    if ($role !== 'red_team') {
+        return 'Only reviewers can review reports.';
+    }
+    if ((int)($report['user_id'] ?? 0) === (int)($user['id'] ?? 0)) {
+        return 'You cannot review your own submission. An instructor will review it.';
+    }
+    if (!array_key_exists('author_role', $report) || isRedTeamAar($report)) {
+        return 'Red team AARs are reviewed by instructors only.';
+    }
+    return null;
+}
+
+function canReviewReport(array $user, array $report): bool {
+    return reviewRefusalReason($user, $report) === null;
+}
+
+/** user_id, report_type and author_role for one report ([] if missing). */
+function reviewContextForReport(PDO $pdo, int $reportId): array {
+    $stmt = $pdo->prepare('SELECT r.user_id, r.report_type, u.role AS author_role FROM reports r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? LIMIT 1');
+    $stmt->execute([$reportId]);
+    return $stmt->fetch() ?: [];
 }

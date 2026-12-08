@@ -31,13 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rubricComments = trim($_POST['rubric_comments'] ?? '');
     $criterionScores = (array)($_POST['criterion_scores'] ?? []);
 
-    $ownerStmt = $pdo->prepare('SELECT user_id FROM reports WHERE id = ? LIMIT 1');
-    $ownerStmt->execute([$reportId]);
+    $refusal = reviewRefusalReason($user, reviewContextForReport($pdo, $reportId));
     if ($lockMessage !== null) {
         $message = $lockMessage;
         $messageClass = 'error';
-    } elseif (!canReviewReport($user, ['user_id' => $ownerStmt->fetchColumn()])) {
-        $message = 'You cannot review your own submission. Another reviewer will review it.';
+    } elseif ($refusal !== null) {
+        $message = $refusal;
         $messageClass = 'error';
     } elseif ($reportId > 0 && $feedback !== '') {
         $stmt = $pdo->prepare('INSERT INTO report_feedback (report_id, reviewer_name, feedback) VALUES (?, ?, ?)');
@@ -113,9 +112,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $reportId = (int)($_GET['report_id'] ?? 0);
-$stmt = $pdo->prepare('SELECT * FROM reports WHERE id = ?');
+$stmt = $pdo->prepare('SELECT r.*, u.role AS author_role FROM reports r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?');
 $stmt->execute([$reportId]);
 $report = $stmt->fetch();
+$viewRefusal = $report ? reviewRefusalReason($user, $report) : null;
 
 $stmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ? ORDER BY created_at DESC');
 $stmt->execute([$reportId]);
@@ -176,6 +176,9 @@ $versionItems = $stmt->fetchAll();
           <p><a href="<?= htmlspecialchars(appUrl('public/observer_notes.php?target_type=report&target_id=' . (int)$report['id'])) ?>">Add observer note</a></p>
         <?php endif; ?>
       </article>
+      <?php if ($viewRefusal !== null): ?>
+      <p class="card form-note"><?= htmlspecialchars($viewRefusal) ?></p>
+      <?php else: ?>
       <form method="post" class="card">
         <?= csrfField() ?>
         <input type="hidden" name="report_id" value="<?= (int)$report['id'] ?>">
@@ -223,6 +226,7 @@ $versionItems = $stmt->fetchAll();
         <textarea name="rubric_comments" rows="3"></textarea>
         <button type="submit" <?= $lockMessage ? 'disabled' : '' ?>>Submit Feedback</button>
       </form>
+      <?php endif; ?>
       <?php if ($configuredRubricItems): ?>
         <section class="card">
           <h3>Configured Rubric Scores</h3>
