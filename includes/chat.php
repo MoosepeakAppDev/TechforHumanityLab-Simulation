@@ -45,9 +45,27 @@ function chatMessageForJson(array $row): array {
         'sender' => (string)$row['sender_name'],
         'message' => (string)$row['message'],
         'created_at' => (string)$row['created_at'],
-        'channel_label' => CHAT_CHANNELS[$row['channel']] ?? (string)$row['channel'],
+        'channel_label' => CHAT_CHANNELS[$row['channel']] ?? ($row['channel'] === 'incident' ? 'Incident thread' : (string)$row['channel']),
         'role_class' => $badge['class'],
         'role_label' => $badge['label'],
         'role_icon' => $badge['icon'],
     ];
+}
+
+/** Incident threads are open to anyone who may view the incident. */
+function canAccessIncidentThread(PDO $pdo, array $user, int $injectId): bool {
+    $isStaff = in_array($user['role'] ?? '', ['admin', 'red_team'], true);
+    $day = ($user['role'] ?? '') === 'admin' ? 5 : getCurrentSimulationDay($pdo);
+    return releasedInject($pdo, $injectId, $day, $isStaff) !== null;
+}
+
+/** People following an incident thread: required-role holders and earlier posters. */
+function incidentThreadFollowers(PDO $pdo, int $injectId): array {
+    $stmt = $pdo->prepare('SELECT required_positions FROM map_injects WHERE id = ?');
+    $stmt->execute([$injectId]);
+    $required = injectRequiredPositions(['required_positions' => (string)$stmt->fetchColumn()]);
+    $ids = array_keys(userIdsHoldingPositions($pdo, $required));
+    $posters = $pdo->prepare("SELECT DISTINCT user_id FROM chat_messages WHERE channel = 'incident' AND inject_id = ? AND user_id IS NOT NULL");
+    $posters->execute([$injectId]);
+    return array_values(array_unique(array_merge($ids, array_map('intval', $posters->fetchAll(PDO::FETCH_COLUMN)))));
 }

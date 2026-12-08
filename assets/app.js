@@ -565,6 +565,102 @@
     }
   });
 
+  /* ---------- Live chat feeds ----------
+   * <div data-live-chat data-chat-channel="..." [data-chat-inject-id="N"]>
+   * Fetches only messages newer than the last one shown, appends them, and
+   * polls only while the tab is visible. Used by chat.php and incident pages. */
+  const buildChatEntry = (item, isNew) => {
+    const entry = document.createElement('article');
+    entry.className = 'dispatch-entry ' + item.role_class + (isNew ? ' new-message' : '');
+    entry.dataset.messageId = item.id;
+    const meta = document.createElement('div');
+    meta.className = 'dispatch-meta';
+    const time = document.createElement('span');
+    time.className = 'dispatch-time';
+    time.textContent = item.created_at;
+    const pill = document.createElement('span');
+    pill.className = 'dispatch-role-pill';
+    pill.textContent = item.role_label + ' · ' + item.channel_label;
+    meta.append(time, pill);
+    const thread = document.createElement('div');
+    thread.className = 'dispatch-thread';
+    const name = document.createElement('strong');
+    const icon = document.createElement('span');
+    icon.className = 'role-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = item.role_icon;
+    name.append(icon, document.createTextNode(item.sender));
+    const body = document.createElement('p');
+    body.textContent = item.message;
+    thread.append(name, body);
+    entry.append(meta, thread);
+    return entry;
+  };
+  const initLiveChat = (feed) => {
+    const params = { channel: feed.dataset.chatChannel };
+    if (feed.dataset.chatInjectId) {
+      params.inject_id = feed.dataset.chatInjectId;
+    } else {
+      document.body.dataset.chatChannel = feed.dataset.chatChannel; // no toasts for the channel being read
+    }
+    const counter = feed.dataset.chatCount ? document.querySelector(feed.dataset.chatCount) : null;
+    const older = feed.dataset.chatOlder ? document.querySelector(feed.dataset.chatOlder) : null;
+    const MAX_MESSAGES = 200;
+    const ids = () => Array.from(feed.querySelectorAll('[data-message-id]')).map((node) => Number(node.dataset.messageId));
+    let lastId = Math.max(0, ...ids());
+    const updateCount = () => {
+      if (counter) { counter.textContent = 'Messages: ' + feed.querySelectorAll('.dispatch-entry').length; }
+    };
+    let busy = false;
+    const poll = async () => {
+      if (busy || document.visibilityState !== 'visible') { return; }
+      busy = true;
+      try {
+        const data = await App.api('GET', 'public/api/chat.php', Object.assign({ after_id: lastId, mark_read: 1 }, params));
+        if (data.messages && data.messages.length) {
+          const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+          const fragment = document.createDocumentFragment();
+          data.messages.forEach((item) => {
+            if (item.id > lastId) {
+              fragment.append(buildChatEntry(item, true));
+              lastId = item.id;
+            }
+          });
+          feed.append(fragment);
+          feed.querySelectorAll('.empty-state').forEach((node) => node.remove());
+          while (feed.querySelectorAll('.dispatch-entry').length > MAX_MESSAGES) {
+            feed.querySelector('.dispatch-entry').remove();
+          }
+          updateCount();
+          if (nearBottom && feed.lastElementChild) { feed.lastElementChild.scrollIntoView({ block: 'end' }); }
+        }
+      } catch (error) {
+        // Signed-out and network states are surfaced by App.api.
+      } finally {
+        busy = false;
+      }
+    };
+    setInterval(poll, 8000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); } });
+    if (older) {
+      older.addEventListener('click', async () => {
+        older.disabled = true;
+        try {
+          const data = await App.api('GET', 'public/api/chat.php', Object.assign({ before_id: Math.min(...ids()) }, params));
+          const fragment = document.createDocumentFragment();
+          data.messages.forEach((item) => fragment.append(buildChatEntry(item, false)));
+          feed.prepend(fragment);
+          updateCount();
+          if (!data.has_more) { older.parentElement.remove(); }
+        } finally {
+          older.disabled = false;
+        }
+      });
+    }
+    updateCount();
+  };
+  onReady(() => document.querySelectorAll('[data-live-chat]').forEach(initLiveChat));
+
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('form[data-submit-once][data-submitting="1"]').forEach(unlockForm);

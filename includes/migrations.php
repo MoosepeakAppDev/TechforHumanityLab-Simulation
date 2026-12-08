@@ -205,6 +205,25 @@ function appMigrations(): array {
                 migrationDropColumn($pdo, 'map_injects', 'required_positions');
             },
         ],
+        // Step 5: per-incident chat threads and "who is editing" presence.
+        '2026_12_08_09_incident_chat_and_edit_presence' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'chat_messages', 'inject_id', 'INT NULL');
+                migrationAddIndex($pdo, 'chat_messages', 'chat_messages_inject_id', 'INDEX chat_messages_inject_id (inject_id, id)');
+                $pdo->exec('CREATE TABLE IF NOT EXISTS report_edit_sessions (
+                    report_id INT NOT NULL,
+                    user_id INT NOT NULL,
+                    user_name VARCHAR(255) NOT NULL,
+                    last_seen_at DATETIME NOT NULL,
+                    PRIMARY KEY (report_id, user_id)
+                )');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'report_edit_sessions');
+                migrationDropIndex($pdo, 'chat_messages', 'chat_messages_inject_id');
+                migrationDropColumn($pdo, 'chat_messages', 'inject_id');
+            },
+        ],
     ];
 }
 

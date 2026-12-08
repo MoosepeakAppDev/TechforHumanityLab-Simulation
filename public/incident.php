@@ -41,6 +41,9 @@ if (!$inject) {
     $stmt = $pdo->prepare($sql . ' ORDER BY r.created_at ASC');
     $stmt->execute($params);
     $incidentReports = $stmt->fetchAll();
+    $threadMessages = chatMessages($pdo, 'incident', 0, 0, 30, $injectId);
+    $threadLock = simulationWriteLockMessage($pdo, $user, 'chat');
+    $threadNonce = issueFormNonce('chat');
 }
 ?>
 <!doctype html>
@@ -101,6 +104,32 @@ if (!$inject) {
             <?php endforeach; ?>
           </ul>
         <?php endif; ?>
+      </section>
+
+      <section class="card" id="incident-chat" aria-labelledby="incident-chat-heading">
+        <h2 id="incident-chat-heading">Incident thread</h2>
+        <p class="form-note">Coordinate on this incident. Required roles and everyone who posts here are notified of new messages; use @Name or @Role to mention someone.</p>
+        <?php if (count($threadMessages) >= 30): ?><p><button type="button" class="link-button" id="incident-chat-older">Load older messages</button></p><?php endif; ?>
+        <div class="dispatch-feed" role="log" aria-live="polite" aria-label="Incident thread messages" data-live-chat data-chat-channel="incident" data-chat-inject-id="<?= (int)$injectId ?>" data-chat-older="#incident-chat-older">
+          <?php if (!$threadMessages): ?><p class="empty-state">No messages yet. Start the coordination here.</p><?php endif; ?>
+          <?php foreach ($threadMessages as $message): ?>
+            <?php $badge = chatRoleBadge($message['role'] ?? null); ?>
+            <article class="dispatch-entry <?= $badge['class'] ?>" data-message-id="<?= (int)$message['id'] ?>">
+              <div class="dispatch-meta"><span class="dispatch-time"><?= htmlspecialchars($message['created_at']) ?></span><span class="dispatch-role-pill"><?= htmlspecialchars($badge['label']) ?> · Incident thread</span></div>
+              <div class="dispatch-thread"><strong><span class="role-icon" aria-hidden="true"><?= htmlspecialchars($badge['icon']) ?></span><?= htmlspecialchars($message['sender_name']) ?></strong><p><?= htmlspecialchars($message['message']) ?></p></div>
+            </article>
+          <?php endforeach; ?>
+        </div>
+        <?php if ($threadLock): ?><p class="error"><?= htmlspecialchars($threadLock) ?></p><?php endif; ?>
+        <form method="post" action="<?= htmlspecialchars(appUrl('public/post_message.php')) ?>" class="dispatch-composer" data-submit-once>
+          <?= csrfField() ?>
+          <input type="hidden" name="message_nonce" value="<?= htmlspecialchars($threadNonce) ?>">
+          <input type="hidden" name="channel" value="incident">
+          <input type="hidden" name="inject_id" value="<?= (int)$injectId ?>">
+          <label for="incident-chat-message">Message</label>
+          <textarea id="incident-chat-message" name="message" rows="2" required <?= $threadLock ? 'disabled' : '' ?>></textarea>
+          <button type="submit" <?= $threadLock ? 'disabled' : '' ?>>Post to thread</button>
+        </form>
       </section>
 
       <section class="card" aria-labelledby="incident-reports-heading">

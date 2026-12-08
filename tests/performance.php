@@ -18,7 +18,7 @@ $b = (new Browser())->login($student);
 $b->get('public/chat.php?channel=all');
 check(substr_count($b->body, 'data-message-id=') === 30, 'Chat renders the latest 30 messages');
 check($b->contains('Message 120') && !$b->contains('>Message 90<'), 'Newest messages are shown');
-check(!$b->contains('setInterval(refreshChat, 5000)') && $b->contains("'public/api/chat.php'"), 'Chat polls the incremental JSON feed');
+check(!$b->contains('setInterval(refreshChat, 5000)') && $b->contains('data-live-chat data-chat-channel="all"'), 'Chat polls the incremental JSON feed');
 check($b->contains('role="log"'), 'Chat feed is announced to screen readers as a log');
 $lastId = (int)TestEnv::scalar('SELECT MAX(id) FROM chat_messages');
 
