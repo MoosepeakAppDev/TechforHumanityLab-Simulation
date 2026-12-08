@@ -102,6 +102,14 @@ final class TestEnv {
             }
             self::$dbName = '';
         }
+        if (self::$tmp !== '' && is_dir(self::$tmp) && !getenv('SIM_TEST_KEEP_TMP')) {
+            $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(self::$tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($items as $item) {
+                $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+            }
+            @rmdir(self::$tmp);
+            self::$tmp = '';
+        }
     }
 
     private static function freePort(): int {

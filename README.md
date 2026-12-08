@@ -302,3 +302,12 @@ Retiring removes a position from new assignments, public registration, and colla
 The database catalog is seeded automatically once from the existing defaults and user assignments. Custom positions are included in debrief backups and scenario templates. Restoring a catalog merges names into the current catalog; positions with assigned users remain active. Older backups without a catalog continue to work, and roster restoration registers its assigned position names.
 
 Validation: `php tests/positions.php` and `php tests/daily_reflections.php`. The regression harness uses SQLite with MySQL syntax translation; production runs on MySQL.
+
+## Tests, migrations and local testing
+
+- Run all automated tests: `php tests/run.php` (needs a local MySQL server; each suite uses its own throwaway database and web server, see `tests/lib/harness.php`).
+- Schema changes are versioned, reversible migrations in `includes/migrations.php`. They apply automatically when the app connects. `php tools/migrate.php status` lists them and `php tools/migrate.php down [n]` rolls back the last `n` (and pauses automatic migration until `php tools/migrate.php up`).
+- `php tests/dev_server.php` starts a throwaway, seeded copy of the site for manual testing.
+- Sessions are stored in `storage/sessions/` (idle timeout `SESSION_IDLE_TIMEOUT`, default 8 hours). The web server user must be able to write there.
+- Collaborative report editing is behind a feature flag in Control Center > Feature Settings.
+- See `docs/feedback-round-1.md` for the student-feedback changes and manual test steps.
