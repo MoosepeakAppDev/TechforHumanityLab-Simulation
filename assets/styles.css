@@ -3010,3 +3010,8 @@ body.theme-light .toast a { color: #0b4f8a; }
 body.theme-light .toast-close { color: #102033; }
 .notification-type { display: inline-block; font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: rgba(255,255,255,0.12); margin-right: 0.4rem; }
 body.theme-light .notification-type { background: #e7eef7; }
+.header-alert { margin: 0; vertical-align: middle; line-height: 1.2; }
+@media (max-width: 640px) {
+  .header-alerts { flex-wrap: nowrap; gap: 0.3rem; }
+  .header-alert { padding: 0.3rem 0.5rem; min-width: 44px; justify-content: center; }
+}

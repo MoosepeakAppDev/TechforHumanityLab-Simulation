@@ -3,7 +3,7 @@
 $filter = $argv[1] ?? '';
 $failed = 0;
 foreach (glob(__DIR__ . '/*.php') as $file) {
-    if (basename($file) === 'run.php' || ($filter !== '' && !str_contains(basename($file), $filter))) {
+    if (in_array(basename($file), ['run.php', 'dev_server.php'], true) || ($filter !== '' && !str_contains(basename($file), $filter))) {
         continue;
     }
     $output = [];

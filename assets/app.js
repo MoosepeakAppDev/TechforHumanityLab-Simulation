@@ -259,7 +259,9 @@
     if (localDraft && !localDraft.synced && localDraft.fields) {
       restored = { fields: localDraft.fields, label: 'Restored unsaved text from this device (' + timeLabel(new Date(localDraft.savedAt)) + ').' };
     } else if (serverDraft && serverDraft.fields) {
-      restored = { fields: serverDraft.fields, label: 'Restored your autosaved draft from ' + serverDraft.updated_at + '.' };
+      const savedAt = serverDraft.updated_at_iso ? new Date(serverDraft.updated_at_iso) : null;
+      const when = savedAt && !Number.isNaN(savedAt.getTime()) ? savedAt.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : serverDraft.updated_at;
+      restored = { fields: serverDraft.fields, label: 'Restored your autosaved draft from ' + when + '.' };
     } else if (localDraft && localDraft.synced) {
       storage.remove(localKey); // The server cleared it after a successful submit.
     }
@@ -313,7 +315,10 @@
     App.autosave[key] = { save, collect: () => collectFields(form) };
   };
   (config.clearDrafts || []).forEach((key) => storage.remove('sim-draft:' + (config.userId || 0) + ':' + key));
-  document.querySelectorAll('form[data-autosave]').forEach(initAutosave);
+  // This script is loaded from the page header, before <main> is parsed.
+  const onReady = (fn) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn());
+  App.onReady = onReady;
+  onReady(() => document.querySelectorAll('form[data-autosave]').forEach(initAutosave));
 
   /* ---------- Session heartbeat ----------
    * Every few minutes while the tab is visible (and whenever it becomes

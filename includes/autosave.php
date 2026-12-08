@@ -18,7 +18,8 @@ function autosaveDraft(PDO $pdo, int $userId, string $key): ?array {
         return null;
     }
     $fields = json_decode((string)$row['payload'], true);
-    return is_array($fields) ? ['fields' => $fields, 'updated_at' => (string)$row['updated_at']] : null;
+    $timestamp = strtotime((string)$row['updated_at']);
+    return is_array($fields) ? ['fields' => $fields, 'updated_at' => (string)$row['updated_at'], 'updated_at_iso' => $timestamp ? date('c', $timestamp) : null] : null;
 }
 
 function saveAutosaveDraft(PDO $pdo, int $userId, string $key, array $fields): string {
