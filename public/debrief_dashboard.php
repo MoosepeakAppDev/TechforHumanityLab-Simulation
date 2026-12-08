@@ -33,6 +33,23 @@ $counts = [
     'reflections' => one($pdo, 'SELECT COUNT(*) FROM student_reflections'),
 ];
 $rubricAvg = $pdo->query('SELECT AVG(score / max_score * 100) FROM report_rubric_score_items')->fetchColumn();
+// Reflections and AARs by participant group, so red team submissions can be
+// reported on separately.
+$submissionGroup = in_array($_GET['group'] ?? '', ['student', 'red_team'], true) ? (string)$_GET['group'] : '';
+$groupSummary = $pdo->query("SELECT u.role,
+        COUNT(DISTINCT u.id) AS participants,
+        (SELECT COUNT(*) FROM student_reflections sr JOIN users ru ON ru.id = sr.user_id WHERE ru.role = u.role) AS reflections,
+        (SELECT COUNT(*) FROM reports r JOIN users au ON au.id = r.user_id WHERE au.role = u.role AND r.report_type = 'aar' AND r.status <> 'draft') AS aars
+    FROM users u WHERE u.role IN ('student', 'red_team') AND u.is_suspended = 0 GROUP BY u.role ORDER BY u.role")->fetchAll();
+$groupSubmissions = [];
+if ($submissionGroup !== '') {
+    $stmt = $pdo->prepare("SELECT 'reflection' AS kind, sr.id, u.full_name, u.position, sr.reflection_day AS day, COALESCE(sr.updated_at, sr.created_at) AS submitted_at FROM student_reflections sr JOIN users u ON u.id = sr.user_id WHERE u.role = ?
+        UNION ALL
+        SELECT 'aar' AS kind, r.id, u.full_name, u.position, r.report_day AS day, COALESCE(r.updated_at, r.created_at) AS submitted_at FROM reports r JOIN users u ON u.id = r.user_id WHERE u.role = ? AND r.report_type = 'aar' AND r.status <> 'draft'
+        ORDER BY full_name, kind, day");
+    $stmt->execute([$submissionGroup, $submissionGroup]);
+    $groupSubmissions = $stmt->fetchAll();
+}
 $engagement = $pdo->query("SELECT users.full_name, users.position, COALESCE(SUM(point_events.points), 0) AS points FROM users LEFT JOIN point_events ON point_events.user_id = users.id WHERE users.role IN ('student', 'red_team') AND users.is_suspended = 0 GROUP BY users.id, users.full_name, users.position ORDER BY points DESC, users.full_name ASC LIMIT 10")->fetchAll();
 $timeline = $pdo->query('SELECT title, description, created_at FROM timeline_events ORDER BY created_at ASC LIMIT 50')->fetchAll();
 $injects = $pdo->query('SELECT title, description, release_day, location FROM map_injects ORDER BY release_day ASC, created_at ASC LIMIT 50')->fetchAll();
@@ -94,6 +111,40 @@ $chatBySector = $pdo->query('SELECT channel, COUNT(*) AS total, MIN(created_at) 
       <article><span>Chat Volume</span><strong><?= $counts['chats'] ?></strong><small>messages</small></article>
       <article><span>Rubric Average</span><strong><?= $rubricAvg !== null ? number_format((float)$rubricAvg, 0) . '%' : 'N/A' ?></strong><small>configured rubric</small></article>
       <article><span>Reflections</span><strong><?= $counts['reflections'] ?></strong><small>submitted</small></article>
+    </section>
+    <section class="card" id="submissions-by-group" aria-labelledby="submissions-by-group-heading">
+      <div class="panel-heading">
+        <h2 id="submissions-by-group-heading">Reflections and AARs by group</h2>
+        <nav class="inline-actions" aria-label="Filter by group">
+          <a href="<?= htmlspecialchars(appUrl('public/debrief_dashboard.php?group=student#submissions-by-group')) ?>" <?= $submissionGroup === 'student' ? 'aria-current="page"' : '' ?>>Students</a>
+          <a href="<?= htmlspecialchars(appUrl('public/debrief_dashboard.php?group=red_team#submissions-by-group')) ?>" <?= $submissionGroup === 'red_team' ? 'aria-current="page"' : '' ?>>Red team</a>
+          <?php if ($submissionGroup !== ''): ?><a href="<?= htmlspecialchars(appUrl('public/debrief_dashboard.php#submissions-by-group')) ?>">Clear</a><?php endif; ?>
+        </nav>
+      </div>
+      <div class="table-scroll">
+        <table class="points-table">
+          <thead><tr><th scope="col">Group</th><th scope="col">Participants</th><th scope="col">Daily reflections</th><th scope="col">AARs submitted</th></tr></thead>
+          <tbody>
+            <?php foreach ($groupSummary as $row): ?>
+              <tr><th scope="row"><?= $row['role'] === 'red_team' ? 'Red team' : 'Students' ?></th><td><?= (int)$row['participants'] ?></td><td><?= (int)$row['reflections'] ?></td><td><?= (int)$row['aars'] ?></td></tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php if ($submissionGroup !== ''): ?>
+        <h3><?= $submissionGroup === 'red_team' ? 'Red team' : 'Student' ?> submissions</h3>
+        <?php if (!$groupSubmissions): ?><p class="empty-state">No reflections or AARs yet.</p><?php endif; ?>
+        <ul class="tag-report-list">
+          <?php foreach ($groupSubmissions as $item): ?>
+            <?php $isAdminViewer = ($user['role'] ?? '') === 'admin'; ?>
+            <li>
+              <span><strong><?= htmlspecialchars($item['full_name']) ?></strong> · <?= htmlspecialchars((string)$item['position']) ?> · <?= $item['kind'] === 'aar' ? 'After Action Report' : 'Day ' . (int)$item['day'] . ' reflection' ?></span>
+              <?php if ($item['kind'] === 'aar'): ?><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$item['id'])) ?>">Open</a><?php elseif ($isAdminViewer): ?><a href="<?= htmlspecialchars(appUrl('public/reflection_view.php?id=' . (int)$item['id'])) ?>">Open</a><?php endif; ?>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if (($user['role'] ?? '') === 'admin'): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/debrief_export.php?dataset=student_reflections&group=' . urlencode($submissionGroup))) ?>">Download these reflections (CSV)</a></p><?php endif; ?>
+      <?php endif; ?>
     </section>
     <section class="card debrief-print-controls">
       <div class="panel-heading">

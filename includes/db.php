@@ -885,7 +885,7 @@ function awardDailyAttendancePoint(PDO $pdo, array $user, ?string $day = null): 
 
 function recordStudentTaskEvent(PDO $pdo, array $user, string $eventType, ?int $simulationDay = null): void {
     $userId = (int)($user['id'] ?? 0);
-    if ($userId <= 0 || ($user['role'] ?? '') !== 'student') {
+    if ($userId <= 0 || !in_array($user['role'] ?? '', ['student', 'red_team'], true)) {
         return;
     }
 
@@ -996,14 +996,18 @@ function generateInstructorAlerts(PDO $pdo): void {
 
     $deadlineStmt = $pdo->query('SELECT id, title, due_day, due_time FROM submission_deadlines WHERE is_active = 1 ORDER BY due_day ASC, due_time ASC, title ASC');
     $missingStmt = $pdo->prepare('SELECT COUNT(*) FROM users u WHERE u.role = "student" AND u.is_suspended = 0 AND NOT EXISTS (SELECT 1 FROM reports r WHERE (r.user_id = u.id OR (r.user_id IS NULL AND r.submitted_by_name = u.full_name)) AND r.deadline_id = ? AND r.status <> "draft")');
+    // The AAR is due from red team members as well as students.
+    $missingAarStmt = $pdo->prepare('SELECT COUNT(*) FROM users u WHERE u.role IN ("student", "red_team") AND u.is_suspended = 0 AND NOT EXISTS (SELECT 1 FROM reports r WHERE (r.user_id = u.id OR (r.user_id IS NULL AND r.submitted_by_name = u.full_name)) AND r.deadline_id = ? AND r.status <> "draft")');
+    $aarDeadline = afterActionReportDeadline($pdo);
     foreach ($deadlineStmt->fetchAll() as $deadline) {
         $dueDay = (int)$deadline['due_day'];
         $pastDue = $currentDay > $dueDay || ($currentDay === $dueDay && !empty($deadline['due_time']) && date('H:i:s') > (string)$deadline['due_time']);
         if (!$pastDue) {
             continue;
         }
-        $missingStmt->execute([(int)$deadline['id']]);
-        $missing = (int)$missingStmt->fetchColumn();
+        $countStmt = ($aarDeadline && (int)$aarDeadline['id'] === (int)$deadline['id']) ? $missingAarStmt : $missingStmt;
+        $countStmt->execute([(int)$deadline['id']]);
+        $missing = (int)$countStmt->fetchColumn();
         if ($missing > 0) {
             raiseInstructorAlert(
                 $pdo,
@@ -1080,8 +1084,8 @@ function dailyReflectionPrompt(): string {
     return 'What did you accomplish today in your role within the simulation? What could you have done better?';
 }
 
-function afterActionReportQuestions(): array {
-    return [
+function afterActionReportQuestions(bool $redTeam = false): array {
+    $questions = [
         'Provide a detailed assessment of your work throughout the duration of the simulation.',
         'How well did you integrate into your team?',
         'Were you able to address issues that arose in the simulation effectively?',
@@ -1089,6 +1093,17 @@ function afterActionReportQuestions(): array {
         'What did you learn from your participation in the simulation?',
         'What changes would you like to see in the simulation if you were to participate in another simulation in the future?',
     ];
+    if ($redTeam) {
+        // Red team variant: same core questions, plus their reviewer role.
+        $questions[] = 'Red team: how effective was your review work (quality, timeliness and fairness of the feedback you gave on reports)?';
+        $questions[] = 'Red team: which weaknesses in the response did your reviews or injects expose, and how did teams respond?';
+    }
+    return $questions;
+}
+
+/** Roles that submit daily reflections and the AAR (not tied to an agency or sector). */
+function canSubmitReflections(array $user): bool {
+    return in_array($user['role'] ?? '', ['student', 'red_team'], true);
 }
 
 function dailyReflectionForDay(PDO $pdo, int $userId, int $day): ?array {

@@ -8,7 +8,10 @@ require_once __DIR__ . '/../includes/security.php';
 
 $pdo = getDb();
 $auth = new Auth($pdo);
-$user = $auth->requireRole(['student']);
+// Students and red team members both write daily reflections; no agency or
+// sector role is needed.
+$user = $auth->requireRole(['student', 'red_team']);
+$isRedTeam = ($user['role'] ?? '') === 'red_team';
 $message = '';
 $messageClass = 'success';
 $lockMessage = simulationWriteLockMessage($pdo, $user, 'reflection');
@@ -64,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <input type="hidden" name="reflection_day" value="<?= (int)$currentDay ?>">
       <h2>Day <?= (int)$currentDay ?> Reflection</h2>
       <label for="daily-response"><?= htmlspecialchars(dailyReflectionPrompt()) ?></label>
+      <?php if ($isRedTeam): ?><p class="form-note">Red team: your review and challenge work is your role today — reflect on the reports you reviewed, the feedback you gave, and the pressure you applied to the response.</p><?php endif; ?>
       <textarea id="daily-response" name="response" rows="8" required><?= htmlspecialchars($response) ?></textarea>
       <?= autosaveStatusHtml() ?>
       <button type="submit">Save Reflection</button>

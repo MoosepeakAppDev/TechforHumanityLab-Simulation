@@ -17,6 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
     $status = trim($_POST['status'] ?? 'submitted');
     $addToTimeline = !empty($_POST['add_to_timeline']);
+    $ownerStmt = $pdo->prepare('SELECT user_id FROM reports WHERE id = ? LIMIT 1');
+    $ownerStmt->execute([$id]);
+    if (!canReviewReport($user, ['user_id' => $ownerStmt->fetchColumn()])) {
+        http_response_code(403);
+        exit('You cannot review your own submission.');
+    }
     if ($lockMessage === null && in_array($status, $allowedStatuses, true)) {
         $reportStmt = $pdo->prepare('SELECT title, body, status FROM reports WHERE id = ? LIMIT 1');
         $reportStmt->execute([$id]);
@@ -111,6 +117,9 @@ $rubricAvgStmt = $pdo->prepare('SELECT AVG((accuracy + timeliness + collaboratio
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
+        <?php if (!canReviewReport($user, $report)): ?>
+          <p class="form-note">This is your own submission, so another reviewer must review it.</p>
+        <?php else: ?>
         <form method="post">
           <?= csrfField() ?>
           <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
@@ -125,6 +134,7 @@ $rubricAvgStmt = $pdo->prepare('SELECT AVG((accuracy + timeliness + collaboratio
           </label>
           <button type="submit" <?= $lockMessage ? 'disabled' : '' ?>>Update</button>
         </form>
+        <?php endif; ?>
       </article>
     <?php endforeach; ?>
   </main>

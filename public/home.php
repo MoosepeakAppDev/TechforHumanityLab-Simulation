@@ -295,13 +295,13 @@ $activityEvents = dashboardRows($pdo, 'SELECT * FROM activity_events ORDER BY cr
 $latestNotifications = dashboardUserNotifications($pdo, (int)$user['id']);
 $myReports = dashboardMyReports($pdo, $user);
 $reviewQueue = dashboardReviewQueue($pdo);
-$dailyReflection = $userRole === 'student' ? dailyReflectionForDay($pdo, (int)$user['id'], $currentDay) : null;
+$dailyReflection = in_array($userRole, ['student', 'red_team'], true) ? dailyReflectionForDay($pdo, (int)$user['id'], $currentDay) : null;
 $showDailyReflection = $currentState === 'active';
 $aarDeadline = afterActionReportDeadline($pdo);
 $showAar = $currentState === 'active' && $currentDay === 5;
 $aarUrl = appUrl('public/submit_report.php?aar=1' . ($aarDeadline ? '&deadline_id=' . (int)$aarDeadline['id'] : ''));
 $aarSubmitted = false;
-if ($userRole === 'student') {
+if (in_array($userRole, ['student', 'red_team'], true)) {
     $aarStmt = $pdo->prepare("SELECT COUNT(*) FROM reports WHERE user_id = ? AND report_type = 'aar' AND status <> 'draft'");
     $aarStmt->execute([(int)$user['id']]);
     $aarSubmitted = (int)$aarStmt->fetchColumn() > 0;
@@ -594,6 +594,24 @@ if (!isset($primaryActions[$viewRole])) {
       </section>
     <?php elseif ($viewRole === 'red_team'): ?>
       <section class="role-dashboard">
+        <?php if ($userRole === 'red_team'): ?>
+          <article class="dashboard-panel panel-wide red-team-submissions">
+            <div class="panel-heading"><h3>Your Submissions</h3><a href="<?= htmlspecialchars(appUrl('public/my_reports.php')) ?>">My reports</a></div>
+            <p class="form-note">Red team members submit the daily reflection and the final After Action Report too.</p>
+            <div class="control-grid">
+              <div>
+                <span>Day <?= (int)$currentDay ?> Reflection</span>
+                <strong><?= $dailyReflection ? 'Complete' : ($showDailyReflection ? 'Due today' : 'Closed') ?></strong>
+                <?php if ($showDailyReflection): ?><a href="<?= htmlspecialchars(appUrl('public/reflection.php')) ?>"><?= $dailyReflection ? 'View reflection' : 'Write reflection' ?></a><?php endif; ?>
+              </div>
+              <div>
+                <span>After Action Report (AAR)</span>
+                <strong><?= $aarSubmitted ? 'Submitted' : ($showAar ? 'Due today' : 'Opens on Day 5') ?></strong>
+                <?php if ($aarSubmitted): ?><a href="<?= htmlspecialchars(appUrl('public/my_reports.php?scope=authored')) ?>">View in My Reports</a><?php elseif ($showAar): ?><a href="<?= htmlspecialchars($aarUrl) ?>">Write AAR</a><?php endif; ?>
+              </div>
+            </div>
+          </article>
+        <?php endif; ?>
         <article class="dashboard-panel panel-wide">
           <div class="panel-heading">
             <h3>Red Team Operations</h3>

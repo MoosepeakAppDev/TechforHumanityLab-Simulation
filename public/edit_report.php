@@ -153,7 +153,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <input type="text" name="title" value="<?= htmlspecialchars($formTitle) ?>" required>
         <?php if (($report['report_type'] ?? '') === 'aar'): ?>
           <h2>After Action Report (AAR)</h2>
-          <ul><?php foreach (afterActionReportQuestions() as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?></ul>
+          <ul><?php foreach (afterActionReportQuestions(($user['role'] ?? '') === 'red_team') as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?></ul>
         <?php endif; ?>
         <label>Report body</label>
         <textarea id="report-body" name="body" rows="12" required data-format-toolbar aria-describedby="format-help"><?= htmlspecialchars($formBody) ?></textarea>

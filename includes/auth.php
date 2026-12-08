@@ -290,11 +290,18 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         $groups['Simulation'][] = ['Daily Reflection', appUrl('public/reflection.php')];
     }
 
-    if ($role === 'red_team' && $pdo instanceof PDO && function_exists('canSubmitIncidentReports') && canSubmitIncidentReports($pdo, $user)) {
-        // Red team member who also covers an agency role.
-        $groups['Simulation'][] = ['Submit Report', appUrl('public/submit_report.php')];
+    if ($role === 'red_team') {
+        // Red team members submit reflections and the AAR like everyone else.
+        if ($pdo instanceof PDO && function_exists('canSubmitIncidentReports') && canSubmitIncidentReports($pdo, $user)) {
+            // ...and incident reports too if they also cover an agency role.
+            $groups['Simulation'][] = ['Submit Report', appUrl('public/submit_report.php')];
+            $groups['Simulation'][] = ['My Incidents', appUrl('public/my_incidents.php')];
+        }
         $groups['Simulation'][] = ['My Reports', appUrl('public/my_reports.php')];
-        $groups['Simulation'][] = ['My Incidents', appUrl('public/my_incidents.php')];
+        $groups['Simulation'][] = ['Daily Reflection', appUrl('public/reflection.php')];
+        if ($pdo instanceof PDO && function_exists('getCurrentSimulationDay') && getCurrentSimulationDay($pdo) === 5) {
+            $groups['Simulation'][] = ['After Action Report (AAR)', appUrl('public/submit_report.php?aar=1')];
+        }
     }
 
     if ($role !== 'admin') {
@@ -459,6 +466,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
             ['Dashboard', appUrl(), true],
             ['Status Board', appUrl('public/status_board.php'), true],
             ['Red Team Queue', appUrl('public/red_team_queue.php'), true],
+            ['Daily Reflection', appUrl('public/reflection.php'), true],
             ['Activity Feed', appUrl('public/activity.php'), true],
             ['Live Map', appUrl('public/map_live.php'), true],
             ['Manage Incidents', appUrl('public/post_inject.php'), false],

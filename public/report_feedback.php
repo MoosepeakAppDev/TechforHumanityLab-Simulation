@@ -31,8 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rubricComments = trim($_POST['rubric_comments'] ?? '');
     $criterionScores = (array)($_POST['criterion_scores'] ?? []);
 
+    $ownerStmt = $pdo->prepare('SELECT user_id FROM reports WHERE id = ? LIMIT 1');
+    $ownerStmt->execute([$reportId]);
     if ($lockMessage !== null) {
         $message = $lockMessage;
+        $messageClass = 'error';
+    } elseif (!canReviewReport($user, ['user_id' => $ownerStmt->fetchColumn()])) {
+        $message = 'You cannot review your own submission. Another reviewer will review it.';
         $messageClass = 'error';
     } elseif ($reportId > 0 && $feedback !== '') {
         $stmt = $pdo->prepare('INSERT INTO report_feedback (report_id, reviewer_name, feedback) VALUES (?, ?, ?)');

@@ -61,7 +61,7 @@ function streamCsvHeaders(string $filename): void {
 }
 
 function csvRow($handle, array $row): void {
-    fputcsv($handle, array_map('csvSafeCell', $row));
+    fputcsv($handle, array_map('csvSafeCell', $row), ',', '"', '\\');
 }
 
 function safeUploadedImagePath(array $file, string $relativeUploadDir, int $maxBytes): ?string {

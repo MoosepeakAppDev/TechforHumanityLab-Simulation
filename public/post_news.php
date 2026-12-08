@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('The CSV file could not be read.');
             }
 
-            $header = fgetcsv($handle);
+            $header = fgetcsv($handle, null, ',', '"', '\\');
             if ($header === false) {
                 throw new RuntimeException('The CSV file is empty.');
             }
@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $inserted = 0;
             $stmt = $pdo->prepare('INSERT INTO news_items (headline, body, release_day, source_date, image_path, media_id) VALUES (?, ?, ?, ?, ?, ?)');
-            while (($row = fgetcsv($handle)) !== false) {
+            while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
                 $headline = csvValue($row, $indexes, 'headline');
                 $body = csvValue($row, $indexes, 'body');
                 if ($headline === '' || $body === '') {

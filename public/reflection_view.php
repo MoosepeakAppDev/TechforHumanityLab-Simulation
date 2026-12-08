@@ -51,7 +51,7 @@ $studentName = $reflection ? (string)($reflection['full_name'] ?: $reflection['s
         </div>
         <div class="metric-strip">
           <article class="metric-card"><span>Student</span><strong><?= htmlspecialchars($studentName) ?></strong><small><?= htmlspecialchars($reflection['email'] ?? 'No email') ?></small></article>
-          <article class="metric-card"><span>Role</span><strong><?= htmlspecialchars($reflection['position'] ?? 'Participant') ?></strong><small><?= htmlspecialchars(positionSectorLabel($pdo, (string)($reflection['position'] ?? ''))) ?></small></article>
+          <article class="metric-card"><span>Role</span><strong><?= htmlspecialchars($reflection['position'] ?? 'Participant') ?></strong><small><?= ($reflection['role'] ?? '') === 'red_team' ? 'Red team member' : htmlspecialchars(positionSectorLabel($pdo, (string)($reflection['position'] ?? ''))) ?></small></article>
           <article class="metric-card"><span>Submitted</span><strong><?= htmlspecialchars($reflection['created_at']) ?></strong><small><?= !empty($reflection['updated_at']) ? 'Updated ' . htmlspecialchars($reflection['updated_at']) : 'Original submission' ?></small></article>
         </div>
       </section>

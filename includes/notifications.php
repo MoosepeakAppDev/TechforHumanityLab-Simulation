@@ -294,7 +294,7 @@ function notifyReportStatusChange(PDO $pdo, int $reportId, string $status, strin
 
 /** Roles that write the daily reflection and the final AAR. */
 function reflectionParticipantRoles(): array {
-    return ['student'];
+    return ['student', 'red_team'];
 }
 
 /**

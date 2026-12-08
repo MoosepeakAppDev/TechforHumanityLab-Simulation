@@ -108,7 +108,7 @@ function parseBackupSections(string $csvPath): array {
     $sections = [];
     $current = null;
     $header = null;
-    while (($row = fgetcsv($handle)) !== false) {
+    while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
         if (!$row || count(array_filter($row, static fn($value) => trim((string)$value) !== '')) === 0) {
             continue;
         }

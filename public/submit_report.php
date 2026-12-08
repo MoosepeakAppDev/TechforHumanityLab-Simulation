@@ -15,14 +15,19 @@ $aarRequested = !empty($_GET['aar']) || !empty($_POST['aar']) || !empty($_GET['a
 // Positions this account may report as. Someone covering two roles picks one;
 // red team members may only file incident reports for an agency role they hold.
 $reportablePositions = ($user['role'] ?? '') === 'red_team' ? userAgencyPositions($pdo, $user) : userPositionNames($pdo, $user);
+if ($aarRequested) {
+    // The AAR is a personal reflection on the whole exercise, filed once per
+    // person under their main role; red team members file it too.
+    $reportablePositions = array_values(array_filter([(string)($user['position'] ?? '')]));
+}
 $accessDenied = null;
-if (($user['role'] ?? '') === 'red_team' && ($aarRequested || !$reportablePositions)) {
+if (($user['role'] ?? '') === 'red_team' && !$aarRequested && !$reportablePositions) {
     http_response_code(403);
-    $accessDenied = 'Red team members review incident reports. You can only file an incident report for an agency or sector role you also hold.';
+    $accessDenied = 'Red team members review incident reports. You can only file an incident report for an agency or sector role you also hold. Your daily reflection and After Action Report are under Simulation in the menu.';
 }
 $requestedPosition = trim((string)($_POST['submitting_as'] ?? $_GET['submitting_as'] ?? ''));
 $submitterPosition = in_array($requestedPosition, $reportablePositions, true) ? $requestedPosition : (string)($reportablePositions[0] ?? ($user['position'] ?? ''));
-$submitterSector = positionSectorLabel($pdo, $submitterPosition);
+$submitterSector = $submitterPosition === '' ? 'No sector' : positionDisplaySector($pdo, $submitterPosition);
 $preTaggedPositions = [];
 $collaboratorId = (int)($_GET['collaborator_id'] ?? 0);
 if ($collaboratorId > 0) {
@@ -67,8 +72,8 @@ $postedTitle = null;
 $postedBody = null;
 $coordinationSelected = [];
 $coordinationNote = '';
-$lockMessage = ($user['role'] === 'student') ? simulationWriteLockMessage($pdo, $user, 'submit_report') : null;
-if ($aarMode && $user['role'] === 'student' && $currentDay !== 5) {
+$lockMessage = simulationWriteLockMessage($pdo, $user, 'submit_report');
+if ($aarMode && $user['role'] !== 'admin' && $currentDay !== 5) {
     http_response_code(403);
     $lockMessage = 'The After Action Report (AAR) is available on simulation Day 5.';
 }
@@ -208,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         <h2 id="report-guidance-title">What to include</h2>
         <?php if ($aarMode): ?>
           <ul>
-            <?php foreach (afterActionReportQuestions() as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?>
+            <?php foreach (afterActionReportQuestions(($user['role'] ?? '') === 'red_team') as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?>
           </ul>
         <?php elseif ($statusUpdateMode): ?>
           <p>Provide an update on what you have accomplished today in your role as <?= htmlspecialchars($submitterPosition) ?>.</p>
@@ -234,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
       </select>
       <p class="form-note">Current simulation day: Day <?= (int)$currentDay ?>. Reports are marked late when submitted after the selected deadline window.</p>
       <?php endif; ?>
-      <label>Collaborating roles</label>
+      <label>Collaborating roles<?= $aarMode ? ' (optional)' : '' ?></label>
       <p class="form-note">Select any simulation roles you worked with while preparing this report.</p>
       <?= collaboratorPickerHtml($collaborationOptions, $collaboratedRoles ?? $preTaggedPositions, positionHolderNames($pdo)) ?>
       <?php if (!$aarMode) { require __DIR__ . '/../includes/coordination_field.php'; } ?>

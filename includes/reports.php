@@ -241,3 +241,16 @@ function plainReportText(?string $text): string {
     $text = preg_replace('/^\s*([-*•]|\d+[.)])\s+/mu', '• ', $text);
     return str_replace(['**'], '', preg_replace('/(?<![\w*])_(?=\S)(.+?)(?<=\S)_(?![\w*])/u', '$1', $text));
 }
+
+/**
+ * Reviewer permission, kept separate from submitter permission: admins can
+ * review anything; red team members can review anyone's work except their own
+ * (their own reflections, AARs or agency reports go to another reviewer).
+ */
+function canReviewReport(array $user, array $report): bool {
+    $role = $user['role'] ?? '';
+    if ($role === 'admin') {
+        return true;
+    }
+    return $role === 'red_team' && (int)($report['user_id'] ?? 0) !== (int)($user['id'] ?? 0);
+}

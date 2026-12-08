@@ -309,7 +309,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('The CSV file could not be read.');
             }
 
-            $header = fgetcsv($handle);
+            $header = fgetcsv($handle, null, ',', '"', '\\');
             if ($header === false) {
                 throw new RuntimeException('The CSV file is empty.');
             }
@@ -328,7 +328,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $inserted = 0;
             $stmt = $pdo->prepare('INSERT INTO map_injects (title, description, location, latitude, longitude, image_path, release_day) VALUES (?, ?, ?, ?, ?, ?, ?)');
             $geocodeRequested = false;
-            while (($row = fgetcsv($handle)) !== false) {
+            while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
                 $title = csvValue($row, $indexes, 'title');
                 $description = csvValue($row, $indexes, 'description');
                 $location = csvValue($row, $indexes, 'address');

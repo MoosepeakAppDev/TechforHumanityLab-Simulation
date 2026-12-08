@@ -43,11 +43,23 @@ function csvBlankRow($handle): void {
     fwrite($handle, "\n");
 }
 
+/** Optional participant-group filter for exports: 'student', 'red_team' or null (everyone). */
+function exportGroupFilter(): ?string {
+    $group = (string)($_GET['group'] ?? '');
+    return in_array($group, ['student', 'red_team'], true) ? $group : null;
+}
+
+function participantGroupLabel(?string $role): string {
+    return ['student' => 'Student', 'red_team' => 'Red Team', 'admin' => 'Instructor'][$role ?? ''] ?? 'Unknown';
+}
+
 function rowsForDataset(PDO $pdo, string $dataset): array {
+    $group = exportGroupFilter();
     switch ($dataset) {
         case 'reports':
-            $stmt = $pdo->query('SELECT reports.id, reports.title, reports.body, reports.report_type, reports.platform_feedback, reports.status, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name, users.email AS submitter_email, reports.submitter_role, reports.submitter_position, reports.submitter_sector, reports.collaborated_roles, reports.assigned_reviewer_name, reports.deadline_label, reports.report_day, reports.is_late, reports.updated_at, reports.created_at FROM reports LEFT JOIN users ON users.id = reports.user_id ORDER BY reports.created_at ASC');
-            $rows = [['id', 'title', 'body', 'report_type', 'platform_feedback', 'status', 'status_label', 'submitter_name', 'submitter_email', 'submitter_role', 'submitter_position', 'submitter_sector', 'collaborated_roles', 'linked_news', 'linked_map_incidents', 'assigned_reviewer_name', 'deadline_label', 'report_day', 'is_late', 'updated_at', 'created_at']];
+            $stmt = $pdo->prepare('SELECT reports.id, reports.title, reports.body, reports.report_type, reports.platform_feedback, reports.status, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name, users.email AS submitter_email, users.role AS account_role, reports.submitter_role, reports.submitter_position, reports.submitter_sector, reports.collaborated_roles, reports.assigned_reviewer_name, reports.deadline_label, reports.report_day, reports.is_late, reports.updated_at, reports.created_at FROM reports LEFT JOIN users ON users.id = reports.user_id' . ($group ? ' WHERE users.role = ?' : '') . ' ORDER BY reports.created_at ASC');
+            $stmt->execute($group ? [$group] : []);
+            $rows = [['id', 'title', 'body', 'report_type', 'platform_feedback', 'status', 'status_label', 'submitter_name', 'submitter_email', 'submitter_role', 'submitter_position', 'submitter_sector', 'collaborated_roles', 'linked_news', 'linked_map_incidents', 'assigned_reviewer_name', 'deadline_label', 'report_day', 'is_late', 'updated_at', 'created_at', 'participant_group']];
             foreach ($stmt->fetchAll() as $row) {
                 $evidence = reportEvidenceSummary($pdo, (int)$row['id']);
                 $rows[] = [
@@ -72,6 +84,7 @@ function rowsForDataset(PDO $pdo, string $dataset): array {
                     (int)$row['is_late'] === 1 ? 'yes' : 'no',
                     $row['updated_at'],
                     $row['created_at'],
+                    participantGroupLabel($row['account_role'] ?? null),
                 ];
             }
             return $rows;
@@ -191,7 +204,8 @@ function rowsForDataset(PDO $pdo, string $dataset): array {
             }, $stmt->fetchAll()));
 
         case 'point_events':
-            $stmt = $pdo->query('SELECT pe.id, pe.user_id, users.full_name, users.email, users.role, users.position, pe.event_type, pe.points, pe.related_id, pe.created_at FROM point_events pe JOIN users ON users.id = pe.user_id ORDER BY pe.created_at ASC');
+            $stmt = $pdo->prepare('SELECT pe.id, pe.user_id, users.full_name, users.email, users.role, users.position, pe.event_type, pe.points, pe.related_id, pe.created_at FROM point_events pe JOIN users ON users.id = pe.user_id' . ($group ? ' WHERE users.role = ?' : '') . ' ORDER BY pe.created_at ASC');
+            $stmt->execute($group ? [$group] : []);
             return array_merge([['id', 'user_id', 'full_name', 'email', 'role', 'position', 'event_type', 'points', 'related_id', 'created_at']], array_map(static function ($row) {
                 return [
                     $row['id'],
@@ -216,7 +230,7 @@ function rowsForDataset(PDO $pdo, string $dataset): array {
                 COALESCE(SUM(point_events.points), 0) AS total_points
                 FROM users
                 LEFT JOIN point_events ON point_events.user_id = users.id
-                WHERE users.role IN ('student', 'red_team')
+                WHERE users.role IN ('student', 'red_team')" . ($group ? " AND users.role = " . $pdo->quote($group) : '') . "
                 GROUP BY users.id, users.full_name, users.email, users.role, users.position
                 ORDER BY total_points DESC, users.full_name ASC");
             return array_merge([['student_name', 'email', 'role', 'assigned_role', 'logins', 'reports', 'chats', 'private_messages', 'total_points']], array_map(static function ($row) {
@@ -267,8 +281,12 @@ function rowsForDataset(PDO $pdo, string $dataset): array {
             return array_merge([['id', 'title', 'file_path', 'alt_text', 'media_type', 'uploaded_by_name', 'created_at']], $stmt->fetchAll());
 
         case 'student_reflections':
-            $stmt = $pdo->query('SELECT sr.id, sr.student_name, users.email, users.position, sr.reflection_day, sr.noticed, sr.information_used, sr.would_do_differently, sr.self_assessment, sr.created_at, sr.updated_at FROM student_reflections sr LEFT JOIN users ON users.id = sr.user_id ORDER BY sr.created_at ASC');
-            return array_merge([['id', 'student_name', 'email', 'position', 'reflection_day', 'noticed', 'information_used', 'would_do_differently', 'self_assessment', 'created_at', 'updated_at']], $stmt->fetchAll());
+            $stmt = $pdo->prepare('SELECT sr.id, sr.student_name, users.email, users.position, sr.reflection_day, sr.noticed, sr.information_used, sr.would_do_differently, sr.self_assessment, sr.created_at, sr.updated_at, users.role FROM student_reflections sr LEFT JOIN users ON users.id = sr.user_id' . ($group ? ' WHERE users.role = ?' : '') . ' ORDER BY sr.created_at ASC');
+            $stmt->execute($group ? [$group] : []);
+            return array_merge([['id', 'student_name', 'email', 'position', 'reflection_day', 'noticed', 'information_used', 'would_do_differently', 'self_assessment', 'created_at', 'updated_at', 'participant_group']], array_map(static function ($row) {
+                $row['role'] = participantGroupLabel($row['role'] ?? null);
+                return array_values($row);
+            }, $stmt->fetchAll()));
 
         case 'audit_log':
             $stmt = $pdo->query('SELECT id, event_type, title, body, actor_name, actor_role, related_url, previous_hash, entry_hash, created_at FROM audit_log ORDER BY id ASC');
@@ -373,7 +391,8 @@ function streamCsv(PDO $pdo, string $dataset): void {
     }
 
     $timestamp = date('Ymd_His');
-    $filename = $dataset === 'all' ? "simulation_debrief_{$timestamp}.csv" : $dataset . "_{$timestamp}.csv";
+    $groupSuffix = exportGroupFilter() ? '_' . exportGroupFilter() : '';
+    $filename = $dataset === 'all' ? "simulation_debrief{$groupSuffix}_{$timestamp}.csv" : $dataset . $groupSuffix . "_{$timestamp}.csv";
     streamCsvHeaders($filename);
 
     $handle = fopen('php://output', 'w');
@@ -581,6 +600,24 @@ $datasets = exportDatasets();
       <a class="button-link" href="<?= htmlspecialchars(appUrl('public/debrief_export.php?format=zip')) ?>">Download Full Backup ZIP</a>
       <a class="button-link" href="<?= htmlspecialchars(appUrl('public/debrief_export.php?format=media_zip')) ?>">Download Media Library ZIP</a>
     </section>
+
+    <form method="get" class="card" aria-labelledby="group-export-heading">
+      <h2 id="group-export-heading">Export by participant group</h2>
+      <p class="form-note">Red team reflections, AARs and points are included in every export. Use this to report on red team members separately (or students only).</p>
+      <label for="group-dataset">Dataset</label>
+      <select id="group-dataset" name="dataset">
+        <?php foreach (['reports' => 'Reports (incident reports and AARs)', 'student_reflections' => 'Daily reflections', 'engagement_summary' => 'Engagement summary', 'point_events' => 'Engagement points', 'all' => 'Complete debrief'] as $key => $label): ?>
+          <option value="<?= htmlspecialchars($key) ?>"><?= htmlspecialchars($label) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <label for="group-filter">Participant group</label>
+      <select id="group-filter" name="group">
+        <option value="">Everyone</option>
+        <option value="red_team">Red team only</option>
+        <option value="student">Students only</option>
+      </select>
+      <button type="submit">Download CSV</button>
+    </form>
 
     <section class="grid">
       <?php foreach ($datasets as $key => $label): ?>

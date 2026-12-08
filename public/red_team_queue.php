@@ -70,13 +70,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'Choose a valid report and status.';
             $messageClass = 'error';
         } else {
-            $reportStmt = $pdo->prepare('SELECT title, status FROM reports WHERE id = ? LIMIT 1');
+            $reportStmt = $pdo->prepare('SELECT title, status, user_id FROM reports WHERE id = ? LIMIT 1');
             $reportStmt->execute([$reportId]);
             $reportRow = $reportStmt->fetch() ?: [];
             $reportTitle = (string)($reportRow['title'] ?? '');
             $previousStatus = (string)($reportRow['status'] ?? '');
             if ($reportTitle === '') {
                 $message = 'Report not found.';
+                $messageClass = 'error';
+            } elseif (!canReviewReport($user, $reportRow)) {
+                $message = 'You cannot review your own submission. Another reviewer will review it.';
                 $messageClass = 'error';
             } else {
                 $update = $pdo->prepare('UPDATE reports SET status = ?, assigned_reviewer_id = ?, assigned_reviewer_name = ? WHERE id = ?');

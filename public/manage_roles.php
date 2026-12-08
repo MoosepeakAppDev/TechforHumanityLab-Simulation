@@ -130,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('The CSV file could not be read.');
             }
 
-            $header = fgetcsv($handle);
+            $header = fgetcsv($handle, null, ',', '"', '\\');
             if ($header === false) {
                 throw new RuntimeException('The CSV file is empty.');
             }
@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $imported = 0;
             $skipped = 0;
 
-            while (($row = fgetcsv($handle)) !== false) {
+            while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
                 $fullName = classListValue($row, $indexes, ['full_name', 'name', 'student_name']);
                 $email = strtolower(classListValue($row, $indexes, ['email', 'email_address']));
                 $role = normalizeImportedSystemRole(classListValue($row, $indexes, ['system_role', 'access_role', 'platform_role']));
