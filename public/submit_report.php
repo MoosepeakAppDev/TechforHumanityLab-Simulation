@@ -236,14 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
       <?php endif; ?>
       <label>Collaborating roles</label>
       <p class="form-note">Select any simulation roles you worked with while preparing this report.</p>
-      <div class="checkbox-grid collaborator-grid">
-        <?php foreach ($collaborationOptions as $position): ?>
-          <label class="checkbox-row reset-option">
-            <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $collaboratedRoles ?? $preTaggedPositions, true) ? 'checked' : '' ?>>
-            <span><?= htmlspecialchars($position) ?></span>
-          </label>
-        <?php endforeach; ?>
-      </div>
+      <?= collaboratorPickerHtml($collaborationOptions, $collaboratedRoles ?? $preTaggedPositions, positionHolderNames($pdo)) ?>
       <?php if (!$aarMode) { require __DIR__ . '/../includes/coordination_field.php'; } ?>
       <?php if (count($reportablePositions) > 1): ?>
         <label for="submitting-as">Submitting as</label>

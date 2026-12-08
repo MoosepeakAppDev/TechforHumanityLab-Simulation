@@ -3106,3 +3106,5 @@ body.theme-light .coordination-fieldset { border-color: rgba(15,42,68,0.2); }
 .report-text p { margin: 0.45rem 0; }
 .saved-notes summary { cursor: pointer; font-weight: 700; }
 .saved-notes textarea { width: 100%; }
+.holder-names { display: block; font-size: 0.78rem; opacity: 0.85; }
+.filled-toggle { margin: 0.25rem 0 0.5rem; }

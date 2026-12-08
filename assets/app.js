@@ -753,6 +753,25 @@
     });
   });
 
+  /* ---------- "Show only filled roles" on the collaborator picker ---------- */
+  onReady(() => {
+    document.querySelectorAll('[data-filled-toggle]').forEach((toggle) => {
+      const grid = toggle.closest('form').querySelector('[data-collaborator-grid]');
+      if (!grid) { return; }
+      const prefKey = 'sim-filled-only';
+      const saved = storage.get(prefKey);
+      if (saved === false) { toggle.checked = false; }
+      const apply = () => {
+        grid.querySelectorAll('[data-filled]').forEach((label) => {
+          const box = label.querySelector('input');
+          label.hidden = toggle.checked && label.dataset.filled === '0' && !(box && box.checked);
+        });
+      };
+      toggle.addEventListener('change', () => { storage.set(prefKey, toggle.checked); apply(); });
+      apply();
+    });
+  });
+
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('form[data-submit-once][data-submitting="1"]').forEach(unlockForm);

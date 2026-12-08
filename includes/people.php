@@ -145,3 +145,30 @@ function shouldPromptForPhoto(PDO $pdo, array $user): bool {
     $row = $stmt->fetch();
     return $row && trim((string)$row['profile_image_path']) === '' && $row['photo_prompt_dismissed_at'] === null;
 }
+
+/** position => list of names of active people holding it (primary or additional). */
+function positionHolderNames(PDO $pdo): array {
+    $names = [];
+    foreach ($pdo->query("SELECT full_name, position FROM users WHERE is_suspended = 0 AND role <> 'admin' AND position <> '' ORDER BY full_name")->fetchAll() as $row) {
+        $names[(string)$row['position']][] = (string)$row['full_name'];
+    }
+    foreach ($pdo->query("SELECT u.full_name, up.position FROM user_positions up JOIN users u ON u.id = up.user_id AND u.is_suspended = 0 ORDER BY u.full_name")->fetchAll() as $row) {
+        $names[(string)$row['position']][] = (string)$row['full_name'];
+    }
+    return $names;
+}
+
+/** The collaborator checkbox grid used by the report forms, with a filled-roles filter. */
+function collaboratorPickerHtml(array $positions, array $selected, array $holders): string {
+    $filled = count(array_filter($positions, static fn($position) => !empty($holders[$position])));
+    $html = '<label class="checkbox-row filled-toggle"><input type="checkbox" data-filled-toggle checked> <span>Show only filled roles (' . $filled . ' of ' . count($positions) . ')</span></label>';
+    $html .= '<div class="checkbox-grid collaborator-grid" data-collaborator-grid>';
+    foreach ($positions as $position) {
+        $people = $holders[$position] ?? [];
+        $html .= '<label class="checkbox-row reset-option" data-filled="' . ($people ? '1' : '0') . '">'
+            . '<input type="checkbox" name="collaborated_roles[]" value="' . htmlspecialchars($position, ENT_QUOTES, 'UTF-8') . '"' . (in_array($position, $selected, true) ? ' checked' : '') . '>'
+            . '<span>' . htmlspecialchars($position, ENT_QUOTES, 'UTF-8')
+            . '<small class="holder-names">' . ($people ? htmlspecialchars(implode(', ', $people), ENT_QUOTES, 'UTF-8') : 'Vacant') . '</small></span></label>';
+    }
+    return $html . '</div>';
+}

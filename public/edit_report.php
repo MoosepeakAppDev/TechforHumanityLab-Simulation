@@ -160,14 +160,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <p id="format-help" class="form-note">Formatting: **bold**, _italic_, “## ” heading, “- ” bullet, “1. ” numbered item. Shortcuts: Ctrl/⌘+B, Ctrl/⌘+I.</p>
         <label>Collaborating roles</label>
         <p class="form-note">Select any simulation roles you worked with while preparing this report.</p>
-        <div class="checkbox-grid collaborator-grid">
-          <?php foreach ($collaborationOptions as $position): ?>
-            <label class="checkbox-row reset-option">
-              <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $selectedCollaborators, true) ? 'checked' : '' ?>>
-              <span><?= htmlspecialchars($position) ?></span>
-            </label>
-          <?php endforeach; ?>
-        </div>
+        <?= collaboratorPickerHtml($collaborationOptions, $selectedCollaborators, positionHolderNames($pdo)) ?>
         <?php if ($isAuthor && ($report['report_type'] ?? 'incident') !== 'aar'): ?>
           <?php
             $existingCoordination = reportCoordination($pdo, (int)$report['id']);
