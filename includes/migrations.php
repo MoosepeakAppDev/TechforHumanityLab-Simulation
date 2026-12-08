@@ -120,6 +120,69 @@ function appMigrations(): array {
                 migrationDropTable($pdo, 'user_positions');
             },
         ],
+        // Step 2: typed notifications, per-user mutes, chat read markers.
+        '2026_12_08_05_notification_center' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'notifications', 'type', "VARCHAR(40) NOT NULL DEFAULT 'general'");
+                migrationAddIndex($pdo, 'notifications', 'notifications_user_read_id', 'INDEX notifications_user_read_id (user_id, is_read, id)');
+                migrationAddIndex($pdo, 'private_messages', 'private_messages_recipient_read', 'INDEX private_messages_recipient_read (recipient_id, is_read)');
+                migrationAddIndex($pdo, 'chat_messages', 'chat_messages_channel_id', 'INDEX chat_messages_channel_id (channel, id)');
+                $pdo->exec('CREATE TABLE IF NOT EXISTS notification_mutes (
+                    user_id INT NOT NULL,
+                    type VARCHAR(40) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, type)
+                )');
+                $pdo->exec('CREATE TABLE IF NOT EXISTS chat_reads (
+                    user_id INT NOT NULL,
+                    channel VARCHAR(50) NOT NULL,
+                    last_read_id INT NOT NULL DEFAULT 0,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, channel)
+                )');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'chat_reads');
+                migrationDropTable($pdo, 'notification_mutes');
+                migrationDropIndex($pdo, 'chat_messages', 'chat_messages_channel_id');
+                migrationDropIndex($pdo, 'private_messages', 'private_messages_recipient_read');
+                migrationDropIndex($pdo, 'notifications', 'notifications_user_read_id');
+                migrationDropColumn($pdo, 'notifications', 'type');
+            },
+        ],
+        // Step 2/4: tagged collaborators resolved to user accounts. The existing
+        // reports.collaborated_roles text is kept as-is; this table is derived
+        // from it (backfilled here) and kept in sync on every save.
+        '2026_12_08_06_report_collaborators' => [
+            'up' => static function (PDO $pdo): void {
+                $pdo->exec('CREATE TABLE IF NOT EXISTS report_collaborators (
+                    report_id INT NOT NULL,
+                    user_id INT NOT NULL,
+                    position VARCHAR(255) NULL,
+                    source VARCHAR(20) NOT NULL DEFAULT "position",
+                    added_by_user_id INT NULL,
+                    notified_at DATETIME NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (report_id, user_id),
+                    INDEX report_collaborators_user (user_id)
+                )');
+                // Backfill from existing tags; mark as already notified so no
+                // notifications fire for historical reports.
+                $pdo->exec("INSERT IGNORE INTO report_collaborators (report_id, user_id, position, notified_at)
+                    SELECT r.id, u.id, u.position, NOW() FROM reports r
+                    JOIN users u ON u.position <> '' AND CONCAT('; ', r.collaborated_roles, '; ') LIKE CONCAT('%; ', u.position, '; %')
+                    WHERE r.collaborated_roles IS NOT NULL AND r.collaborated_roles <> '' AND u.id <> COALESCE(r.user_id, 0)");
+                if (migrationTableExists($pdo, 'user_positions')) {
+                    $pdo->exec("INSERT IGNORE INTO report_collaborators (report_id, user_id, position, notified_at)
+                        SELECT r.id, up.user_id, up.position, NOW() FROM reports r
+                        JOIN user_positions up ON CONCAT('; ', r.collaborated_roles, '; ') LIKE CONCAT('%; ', up.position, '; %')
+                        WHERE r.collaborated_roles IS NOT NULL AND r.collaborated_roles <> '' AND up.user_id <> COALESCE(r.user_id, 0)");
+                }
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'report_collaborators');
+            },
+        ],
     ];
 }
 

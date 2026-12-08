@@ -35,7 +35,10 @@ $testDb->exec("CREATE TABLE simulation_settings (setting_key TEXT PRIMARY KEY, s
     CREATE TABLE reports (id INTEGER PRIMARY KEY, title TEXT, body TEXT, status TEXT, user_id INTEGER, submitted_by_name TEXT, collaborated_roles TEXT, submitter_role TEXT, submitter_position TEXT, submitter_sector TEXT, deadline_id INTEGER, deadline_label TEXT, report_day INTEGER, is_late INTEGER, platform_feedback TEXT, report_type TEXT, submission_token TEXT UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE report_news_links (report_id INTEGER, news_id INTEGER);
     CREATE TABLE report_inject_links (report_id INTEGER, inject_id INTEGER);
-    CREATE TABLE autosave_drafts (id INTEGER PRIMARY KEY, user_id INTEGER, draft_key TEXT, payload TEXT, updated_at TEXT, UNIQUE(user_id, draft_key));");
+    CREATE TABLE autosave_drafts (id INTEGER PRIMARY KEY, user_id INTEGER, draft_key TEXT, payload TEXT, updated_at TEXT, UNIQUE(user_id, draft_key));
+    CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT, position TEXT, role TEXT, is_suspended INTEGER DEFAULT 0);
+    CREATE TABLE user_positions (user_id INTEGER, position TEXT, PRIMARY KEY (user_id, position));
+    CREATE TABLE report_collaborators (report_id INTEGER, user_id INTEGER, position TEXT, source TEXT DEFAULT 'position', added_by_user_id INTEGER, notified_at TEXT, created_at TEXT, PRIMARY KEY (report_id, user_id));");
 define('SIMULATION_POSITIONS', ['Coordinator']);
 define('CHAT_CHANNELS', ['all' => 'General']);
 function defaultChatChannelForPosition($position) { return 'all'; }

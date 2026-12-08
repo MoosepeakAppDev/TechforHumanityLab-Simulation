@@ -159,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $threadId = $lastMessageId;
                     $threadStmt->execute([$threadId, $lastMessageId]);
                 }
-                notifyUser($pdo, (int)$recipient['id'], 'New private message', $subject . ' from ' . $user['full_name'], 'public/messages.php?thread_id=' . $threadId);
+                notifyUser($pdo, (int)$recipient['id'], 'New private message', $subject . ' from ' . $user['full_name'], 'public/messages.php?thread_id=' . $threadId, 'dm');
             }
 
             awardPoint($pdo, $user, 'private_message_sent', $lastMessageId ?? null);
@@ -189,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($recipients as $recipientId) {
                 $stmt->execute([(int)$user['id'], (int)$recipientId, null, $subject, $body, $threadId, $parentId]);
                 $lastMessageId = (int)$pdo->lastInsertId();
-                notifyUser($pdo, (int)$recipientId, 'New private message reply', $subject . ' from ' . $user['full_name'], 'public/messages.php?thread_id=' . $threadId);
+                notifyUser($pdo, (int)$recipientId, 'New private message reply', $subject . ' from ' . $user['full_name'], 'public/messages.php?thread_id=' . $threadId, 'dm');
             }
             awardPoint($pdo, $user, 'private_message_sent', $lastMessageId ?? null);
             logActivity($pdo, 'private_message_sent', 'Private message reply: ' . $subject, null, $user, 'public/messages.php?thread_id=' . $threadId);

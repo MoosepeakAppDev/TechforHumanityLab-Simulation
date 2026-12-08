@@ -31,7 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $stmt = $pdo->prepare('INSERT INTO chat_messages (sender_name, message, user_id, channel) VALUES (?, ?, ?, ?)');
         $stmt->execute([$user['full_name'], $message, $user['id'], $channel]);
-        awardPoint($pdo, $user, 'chat_message', (int)$pdo->lastInsertId());
+        $chatMessageId = (int)$pdo->lastInsertId();
+        awardPoint($pdo, $user, 'chat_message', $chatMessageId);
+        notifyMentions($pdo, $user, $message, 'chat (' . (CHAT_CHANNELS[$channel] ?? $channel) . ')', 'public/chat.php?channel=' . $channel);
         logActivity($pdo, 'chat_message', 'Chat update posted in ' . (CHAT_CHANNELS[$channel] ?? $channel), $message, $user, 'public/chat.php?channel=' . $channel);
     }
 }

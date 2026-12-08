@@ -73,6 +73,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
         }
+        $previousStatusStmt = $pdo->prepare('SELECT status FROM reports WHERE id = ? LIMIT 1');
+        $previousStatusStmt->execute([$reportId]);
+        $previousStatus = (string)$previousStatusStmt->fetchColumn();
         if (in_array($status, array_keys(reportStatuses()), true)) {
             $statusStmt = $pdo->prepare('UPDATE reports SET status = ? WHERE id = ?');
             $statusStmt->execute([$status, $reportId]);
@@ -89,8 +92,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             addTimelineEvent($pdo, 'Report ' . reportStatusLabel($status) . ': ' . $reportTitle, (string)($report['body'] ?? ''));
             logActivity($pdo, 'timeline_event', 'Timeline event added: Report ' . reportStatusLabel($status) . ': ' . $reportTitle, (string)($report['body'] ?? ''), $user, 'public/timeline.php');
         }
-        $notificationTitle = $status === 'needs_revision' ? 'Red team requested revision' : 'Your report was reviewed';
-        notifyUsers($pdo, reportOwnerIds($pdo, $reportId), $notificationTitle, ($reportTitle !== '' ? $reportTitle . ': ' : '') . $feedback, 'public/my_reports.php');
+        if (in_array($status, array_keys(reportStatuses()), true) && $status !== $previousStatus) {
+            notifyReportStatusChange($pdo, $reportId, $status, $reportTitle, $feedback);
+        } else {
+            notifyUsers($pdo, array_unique(array_merge(reportOwnerIds($pdo, $reportId), reportCollaboratorIds($pdo, $reportId))), 'New feedback on a report', ($reportTitle !== '' ? $reportTitle . ': ' : '') . $feedback, 'public/report_view.php?id=' . $reportId, 'report_status');
+        }
         if ($status === 'needs_revision') {
             raiseInstructorAlert($pdo, 'revision_requested:' . $reportId . ':' . date('YmdHis'), 'revision_requested', 'Red team requested revision', ($reportTitle !== '' ? $reportTitle . ': ' : '') . $feedback, 'warning', 'public/red_team_queue.php');
         }

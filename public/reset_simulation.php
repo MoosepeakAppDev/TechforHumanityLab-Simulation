@@ -211,6 +211,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($resetState) {
                 setSimulationSetting($pdo, 'current_day', '1');
                 setSimulationSetting($pdo, 'simulation_state', 'not_started');
+                $pdo->exec("DELETE FROM simulation_settings WHERE setting_key LIKE 'submission_reminders_sent_day_%'");
             }
 
             $pdo->commit();

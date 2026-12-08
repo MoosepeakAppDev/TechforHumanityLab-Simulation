@@ -70,9 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'Choose a valid report and status.';
             $messageClass = 'error';
         } else {
-            $reportStmt = $pdo->prepare('SELECT title FROM reports WHERE id = ? LIMIT 1');
+            $reportStmt = $pdo->prepare('SELECT title, status FROM reports WHERE id = ? LIMIT 1');
             $reportStmt->execute([$reportId]);
-            $reportTitle = (string)$reportStmt->fetchColumn();
+            $reportRow = $reportStmt->fetch() ?: [];
+            $reportTitle = (string)($reportRow['title'] ?? '');
+            $previousStatus = (string)($reportRow['status'] ?? '');
             if ($reportTitle === '') {
                 $message = 'Report not found.';
                 $messageClass = 'error';
@@ -100,11 +102,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                if ($status !== $previousStatus || $feedback !== '') {
+                    notifyReportStatusChange($pdo, $reportId, $status, $reportTitle, $feedback);
+                }
                 if ($status === 'needs_revision') {
-                    notifyUsers($pdo, reportOwnerIds($pdo, $reportId), 'Red team requested revision', $reportTitle . ' needs revision before it can be accepted.', 'public/my_reports.php');
                     raiseInstructorAlert($pdo, 'revision_requested:' . $reportId . ':' . date('YmdHis'), 'revision_requested', 'Red team requested revision', $reportTitle . ' was returned for revision.', 'warning', 'public/red_team_queue.php');
-                } else {
-                    notifyUsers($pdo, reportOwnerIds($pdo, $reportId), 'Your report was reviewed', $reportTitle . ' is now ' . reportStatusLabel($status) . '.', 'public/my_reports.php');
                 }
                 logActivity($pdo, 'report_feedback', 'Quick review saved: ' . $reportTitle, $feedback ?: reportStatusLabel($status), $user, 'public/red_team_queue.php');
                 $message = 'Quick review saved.';

@@ -205,6 +205,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
     $notificationLabel = 'Notifications';
     $messageLabel = 'Messages';
     $alertLabel = 'Instructor Alerts';
+    $notificationState = ['unread' => 0, 'unreadDm' => 0, 'chatUnread' => 0, 'latestId' => 0, 'latestChatId' => 0, 'muted' => []];
 
     if ($pdo instanceof PDO && !empty($user['id'])) {
         if (in_array($role, ['admin', 'red_team'], true)) {
@@ -227,22 +228,24 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         }
 
         try {
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
-            $stmt->execute([(int)$user['id']]);
-            $unread = (int)$stmt->fetchColumn();
-            if ($unread > 0) {
-                $notificationLabel .= ' (' . $unread . ')';
+            $notificationState['muted'] = userMutedTypes($pdo, (int)$user['id']);
+            $notificationState['unread'] = unreadNotificationCount($pdo, (int)$user['id'], $notificationState['muted']);
+            $notificationState['latestId'] = latestNotificationId($pdo, (int)$user['id']);
+            $notificationState['latestChatId'] = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) FROM chat_messages')->fetchColumn();
+            if (!in_array('chat', $notificationState['muted'], true)) {
+                $notificationState['chatUnread'] = array_sum(chatUnreadCounts($pdo, $user));
+            }
+            if ($notificationState['unread'] > 0) {
+                $notificationLabel .= ' (' . $notificationState['unread'] . ')';
             }
         } catch (Throwable $e) {
             $notificationLabel = 'Notifications';
         }
 
         try {
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM private_messages WHERE recipient_id = ? AND is_read = 0');
-            $stmt->execute([(int)$user['id']]);
-            $unreadMessages = (int)$stmt->fetchColumn();
-            if ($unreadMessages > 0) {
-                $messageLabel .= ' (' . $unreadMessages . ')';
+            $notificationState['unreadDm'] = unreadDirectMessageCount($pdo, (int)$user['id']);
+            if ($notificationState['unreadDm'] > 0) {
+                $messageLabel .= ' (' . $notificationState['unreadDm'] . ')';
             }
         } catch (Throwable $e) {
             $messageLabel = 'Messages';
@@ -475,6 +478,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         $quickActionHtml .= '</section>';
     }
 
+    echo renderHeaderAlerts($notificationState, $chatUrl);
     echo '<div class="site-nav">';
     echo '<button type="button" class="nav-toggle" aria-label="Open navigation menu" aria-expanded="false"><span></span><span></span><span></span><span class="visually-hidden">Menu</span></button>';
     echo '<nav class="site-nav-menu" aria-label="Main navigation">';
@@ -510,6 +514,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         'csrfToken' => function_exists('csrfToken') ? csrfToken() : '',
         'userId' => (int)($user['id'] ?? 0),
         'clearDrafts' => function_exists('takeClearedDraftKeys') ? takeClearedDraftKeys() : [],
+        'notifications' => $notificationState,
     ];
     echo '<script>window.SIM_APP_CONFIG = ' . json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ';</script>';
     echo '<script src="' . htmlspecialchars(appUrl('assets/app.js') . '?v=' . (string)@filemtime(dirname(__DIR__) . '/assets/app.js')) . '"></script>';
@@ -752,4 +757,34 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
     });
 })();
 </script>';
+}
+
+
+/**
+ * Header badges that stay visible outside the collapsible menu: Messages (an
+ * unread DM always shows, whatever is muted), Chat and the notification bell
+ * with its dropdown. Counts are live-updated by assets/app.js.
+ */
+function renderHeaderAlerts(array $state, string $chatUrl): string {
+    $badge = static function (int $count, string $attribute): string {
+        return '<span class="count-badge" ' . $attribute . ($count > 0 ? '' : ' hidden') . ' aria-hidden="true">' . ($count > 99 ? '99+' : $count) . '</span>';
+    };
+    $srLabel = static function (string $label, int $count): string {
+        return htmlspecialchars($label . ($count > 0 ? ', ' . $count . ' unread' : ''), ENT_QUOTES, 'UTF-8');
+    };
+    $html = '<div class="header-alerts">';
+    $html .= '<a class="header-alert" href="' . htmlspecialchars(appUrl('public/messages.php'), ENT_QUOTES, 'UTF-8') . '" data-dm-link aria-label="' . $srLabel('Messages', $state['unreadDm']) . '">'
+        . '<span class="header-alert-icon" aria-hidden="true">✉</span><span class="header-alert-text" aria-hidden="true">Messages</span>' . $badge($state['unreadDm'], 'data-dm-badge') . '</a>';
+    $html .= '<a class="header-alert" href="' . htmlspecialchars($chatUrl, ENT_QUOTES, 'UTF-8') . '" data-chat-link aria-label="' . $srLabel('Chat', $state['chatUnread']) . '">'
+        . '<span class="header-alert-icon" aria-hidden="true">💬</span><span class="header-alert-text" aria-hidden="true">Chat</span>' . $badge($state['chatUnread'], 'data-chat-badge') . '</a>';
+    $html .= '<div class="notification-menu">'
+        . '<button type="button" class="header-alert" data-notification-toggle aria-expanded="false" aria-controls="notification-panel" aria-label="' . $srLabel('Notifications', $state['unread']) . '">'
+        . '<span class="header-alert-icon" aria-hidden="true">🔔</span><span class="header-alert-text" aria-hidden="true">Alerts</span>' . $badge($state['unread'], 'data-notification-badge') . '</button>'
+        . '<div id="notification-panel" class="notification-panel" role="region" aria-label="Recent notifications" hidden>'
+        . '<div class="notification-panel-head"><strong>Notifications</strong><button type="button" class="link-button" data-notification-mark-all>Mark all read</button></div>'
+        . '<ul class="notification-panel-list" data-notification-list><li class="empty-state">Loading…</li></ul>'
+        . '<a class="notification-panel-footer" href="' . htmlspecialchars(appUrl('public/notifications.php'), ENT_QUOTES, 'UTF-8') . '">All notifications and mute settings</a>'
+        . '</div></div>';
+    $html .= '</div>';
+    return $html;
 }

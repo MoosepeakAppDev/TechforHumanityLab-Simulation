@@ -6,6 +6,7 @@ require_once __DIR__ . '/autosave.php';
 require_once __DIR__ . '/incidents.php';
 require_once __DIR__ . '/chat.php';
 require_once __DIR__ . '/ui.php';
+require_once __DIR__ . '/notifications.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {
@@ -898,7 +899,7 @@ function hasStudentTaskEvent(PDO $pdo, int $userId, string $eventType, int $simu
     return (int)$stmt->fetchColumn() > 0;
 }
 
-function notifyUser(PDO $pdo, int $userId, string $title, ?string $body = null, ?string $relatedUrl = null): void {
+function notifyUser(PDO $pdo, int $userId, string $title, ?string $body = null, ?string $relatedUrl = null, string $type = 'general'): void {
     if ($userId <= 0) {
         return;
     }
@@ -909,17 +910,36 @@ function notifyUser(PDO $pdo, int $userId, string $title, ?string $body = null, 
         return;
     }
 
+    $url = function_exists('safeRelatedUrl') ? safeRelatedUrl($relatedUrl) : $relatedUrl;
+    if (notificationTypeColumnExists($pdo)) {
+        $stmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url, type) VALUES (?, ?, ?, ?, ?)');
+        $stmt->execute([$userId, $title, $body, $url, $type]);
+        return;
+    }
     $stmt = $pdo->prepare('INSERT INTO notifications (user_id, title, body, related_url) VALUES (?, ?, ?, ?)');
-    $stmt->execute([$userId, $title, $body, function_exists('safeRelatedUrl') ? safeRelatedUrl($relatedUrl) : $relatedUrl]);
+    $stmt->execute([$userId, $title, $body, $url]);
 }
 
-function notifyUsers(PDO $pdo, array $userIds, string $title, ?string $body = null, ?string $relatedUrl = null): void {
+function notificationTypeColumnExists(PDO $pdo): bool {
+    static $exists = null;
+    if ($exists === null) {
+        try {
+            $pdo->query('SELECT type FROM notifications LIMIT 0');
+            $exists = true;
+        } catch (Throwable $e) {
+            $exists = false;
+        }
+    }
+    return $exists;
+}
+
+function notifyUsers(PDO $pdo, array $userIds, string $title, ?string $body = null, ?string $relatedUrl = null, string $type = 'general'): void {
     foreach (array_unique(array_map('intval', $userIds)) as $userId) {
-        notifyUser($pdo, $userId, $title, $body, $relatedUrl);
+        notifyUser($pdo, $userId, $title, $body, $relatedUrl, $type);
     }
 }
 
-function notifyAllUsers(PDO $pdo, string $title, ?string $body = null, ?string $relatedUrl = null, ?int $excludeUserId = null): void {
+function notifyAllUsers(PDO $pdo, string $title, ?string $body = null, ?string $relatedUrl = null, ?int $excludeUserId = null, string $type = 'general'): void {
     $stmt = $pdo->query('SELECT id FROM users WHERE is_suspended = 0');
     $userIds = [];
     foreach ($stmt->fetchAll() as $user) {
@@ -930,10 +950,10 @@ function notifyAllUsers(PDO $pdo, string $title, ?string $body = null, ?string $
         $userIds[] = $userId;
     }
 
-    notifyUsers($pdo, $userIds, $title, $body, $relatedUrl);
+    notifyUsers($pdo, $userIds, $title, $body, $relatedUrl, $type);
 }
 
-function notifyRoles(PDO $pdo, array $roles, string $title, ?string $body = null, ?string $relatedUrl = null, ?int $excludeUserId = null): void {
+function notifyRoles(PDO $pdo, array $roles, string $title, ?string $body = null, ?string $relatedUrl = null, ?int $excludeUserId = null, string $type = 'general'): void {
     if (!$roles) {
         return;
     }
@@ -950,7 +970,7 @@ function notifyRoles(PDO $pdo, array $roles, string $title, ?string $body = null
         $userIds[] = $userId;
     }
 
-    notifyUsers($pdo, $userIds, $title, $body, $relatedUrl);
+    notifyUsers($pdo, $userIds, $title, $body, $relatedUrl, $type);
 }
 
 function raiseInstructorAlert(PDO $pdo, string $alertKey, string $alertType, string $title, ?string $body = null, string $severity = 'info', ?string $relatedUrl = null): bool {

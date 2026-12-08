@@ -18,10 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status = trim($_POST['status'] ?? 'submitted');
     $addToTimeline = !empty($_POST['add_to_timeline']);
     if ($lockMessage === null && in_array($status, $allowedStatuses, true)) {
-        $reportStmt = $pdo->prepare('SELECT title, body FROM reports WHERE id = ? LIMIT 1');
+        $reportStmt = $pdo->prepare('SELECT title, body, status FROM reports WHERE id = ? LIMIT 1');
         $reportStmt->execute([$id]);
         $report = $reportStmt->fetch();
         $reportTitle = (string)($report['title'] ?? '');
+        $previousStatus = (string)($report['status'] ?? '');
         $stmt = $pdo->prepare('UPDATE reports SET status = ? WHERE id = ?');
         $stmt->execute([$status, $id]);
         if (in_array($status, ['accepted', 'finalized'], true)) {
@@ -33,11 +34,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 addTimelineEvent($pdo, 'Report ' . reportStatusLabel($status) . ': ' . $reportTitle, (string)($report['body'] ?? ''));
                 logActivity($pdo, 'timeline_event', 'Timeline event added: Report ' . reportStatusLabel($status) . ': ' . $reportTitle, (string)($report['body'] ?? ''), $user, 'public/timeline.php');
             }
+            if ($status !== $previousStatus) {
+                notifyReportStatusChange($pdo, $id, $status, $reportTitle);
+            }
             if ($status === 'needs_revision') {
-                notifyUsers($pdo, reportOwnerIds($pdo, $id), 'Red team requested revision', $reportTitle . ' needs revision before it can be accepted.', 'public/my_reports.php');
                 raiseInstructorAlert($pdo, 'revision_requested:' . $id . ':' . date('YmdHis'), 'revision_requested', 'Red team requested revision', $reportTitle . ' was returned for revision.', 'warning', 'public/red_team_queue.php');
-            } else {
-                notifyUsers($pdo, reportOwnerIds($pdo, $id), 'Your report was reviewed', $reportTitle . ' is now ' . reportStatusLabel($status) . '.', 'public/my_reports.php');
             }
         }
     }

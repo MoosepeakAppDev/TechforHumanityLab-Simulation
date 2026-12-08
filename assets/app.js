@@ -339,6 +339,196 @@
     });
   }
 
+  /* ---------- Notifications: badges, dropdown, toasts ----------
+   * Polls public/api/notifications.php every 15s while the tab is visible.
+   * Muted types never toast and are left out of the bell badge; unread DMs
+   * always show on the Messages badge. Toasts are announced politely and
+   * never move keyboard focus. */
+  const notif = config.notifications || null;
+  if (notif && config.userId) {
+    const state = {
+      since: notif.latestId || 0,
+      chatSince: notif.latestChatId || 0,
+      muted: new Set(notif.muted || []),
+    };
+    const toastedKey = 'sim-toasted:' + config.userId;
+    const lastToasted = () => Number(storage.get(toastedKey) || 0);
+
+    let toastRegion = document.querySelector('.toast-region');
+    if (!toastRegion) {
+      toastRegion = document.createElement('div');
+      toastRegion.className = 'toast-region';
+      toastRegion.setAttribute('role', 'status');
+      toastRegion.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastRegion);
+    }
+    const showToast = (title, body, url) => {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      const text = document.createElement('div');
+      const heading = document.createElement('strong');
+      heading.textContent = title;
+      text.appendChild(heading);
+      if (body) {
+        const detail = document.createElement('p');
+        detail.textContent = body;
+        text.appendChild(detail);
+      }
+      if (url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.textContent = 'Open';
+        text.appendChild(link);
+      }
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'toast-close';
+      close.setAttribute('aria-label', 'Dismiss: ' + title);
+      close.textContent = '×';
+      close.addEventListener('click', () => toast.remove());
+      toast.append(text, close);
+      toastRegion.appendChild(toast);
+      while (toastRegion.children.length > 4) {
+        toastRegion.firstElementChild.remove();
+      }
+      let remaining = 9000;
+      let started = Date.now();
+      let timer = setTimeout(() => toast.remove(), remaining);
+      const pause = () => { clearTimeout(timer); remaining -= Date.now() - started; };
+      const resume = () => { started = Date.now(); timer = setTimeout(() => toast.remove(), Math.max(2000, remaining)); };
+      toast.addEventListener('mouseenter', pause);
+      toast.addEventListener('mouseleave', resume);
+      toast.addEventListener('focusin', pause);
+      toast.addEventListener('focusout', resume);
+    };
+    App.showToast = showToast;
+
+    const setBadge = (selector, linkSelector, label, count) => {
+      document.querySelectorAll(selector).forEach((badge) => {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.hidden = count <= 0;
+      });
+      document.querySelectorAll(linkSelector).forEach((link) => {
+        link.setAttribute('aria-label', label + (count > 0 ? ', ' + count + ' unread' : ''));
+      });
+    };
+    const applyCounts = (data) => {
+      if (typeof data.unread === 'number') { setBadge('[data-notification-badge]', '[data-notification-toggle]', 'Notifications', data.unread); }
+      if (typeof data.unread_dm === 'number') { setBadge('[data-dm-badge]', '[data-dm-link]', 'Messages', data.unread_dm); }
+      if (typeof data.chat_unread_total === 'number') { setBadge('[data-chat-badge]', '[data-chat-link]', 'Chat', data.chat_unread_total); }
+      if (Array.isArray(data.muted)) { state.muted = new Set(data.muted); }
+    };
+
+    const panel = document.getElementById('notification-panel');
+    const toggle = document.querySelector('[data-notification-toggle]');
+    const list = document.querySelector('[data-notification-list]');
+    const renderList = (items) => {
+      if (!list) { return; }
+      list.innerHTML = '';
+      if (!items || !items.length) {
+        const empty = document.createElement('li');
+        empty.className = 'empty-state';
+        empty.textContent = 'No notifications yet.';
+        list.appendChild(empty);
+        return;
+      }
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = item.is_read ? '' : 'unread';
+        const link = document.createElement('a');
+        link.href = item.url;
+        const title = document.createElement('strong');
+        title.textContent = item.title;
+        const meta = document.createElement('small');
+        meta.textContent = item.type_label + ' · ' + item.created_at + (item.is_read ? '' : ' · unread');
+        link.append(title, meta);
+        li.appendChild(link);
+        if (!item.is_read) {
+          const mark = document.createElement('button');
+          mark.type = 'button';
+          mark.className = 'link-button';
+          mark.textContent = 'Mark read';
+          mark.setAttribute('aria-label', 'Mark read: ' + item.title);
+          mark.addEventListener('click', async () => {
+            const data = await App.api('POST', 'public/api/notifications.php', { action: 'mark_read', id: item.id });
+            applyCounts(data);
+            li.classList.remove('unread');
+            mark.remove();
+          });
+          li.appendChild(mark);
+        }
+        list.appendChild(li);
+      });
+    };
+    const closePanel = (returnFocus) => {
+      if (!panel || panel.hidden) { return; }
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (returnFocus) { toggle.focus(); }
+    };
+    if (toggle && panel) {
+      toggle.addEventListener('click', async () => {
+        if (!panel.hidden) { closePanel(false); return; }
+        panel.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        try {
+          const data = await App.api('GET', 'public/api/notifications.php', { list: 1 });
+          applyCounts(data);
+          renderList(data.list);
+        } catch (error) { /* banner handles sign-out */ }
+      });
+      panel.addEventListener('keydown', (event) => { if (event.key === 'Escape') { closePanel(true); } });
+      toggle.addEventListener('keydown', (event) => { if (event.key === 'Escape') { closePanel(true); } });
+      document.addEventListener('click', (event) => {
+        if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) { closePanel(false); }
+      });
+      const markAll = panel.querySelector('[data-notification-mark-all]');
+      if (markAll) {
+        markAll.addEventListener('click', async () => {
+          const data = await App.api('POST', 'public/api/notifications.php', { action: 'mark_all' });
+          applyCounts(data);
+          list.querySelectorAll('li.unread').forEach((li) => { li.classList.remove('unread'); li.querySelectorAll('button').forEach((b) => b.remove()); });
+        });
+      }
+    }
+
+    let polling = false;
+    const pollNotifications = async () => {
+      if (polling || document.visibilityState !== 'visible') { return; }
+      polling = true;
+      try {
+        const data = await App.api('GET', 'public/api/notifications.php', { since: state.since, chat_since: state.chatSince });
+        applyCounts(data);
+        const seen = lastToasted();
+        const fresh = (data.items || []).filter((item) => item.id > seen && !state.muted.has(item.type));
+        if (fresh.length > 3) {
+          showToast(fresh.length + ' new notifications', fresh.map((item) => item.title).slice(0, 3).join(' · '), (config.baseUrl || '/') + 'public/notifications.php');
+        } else {
+          fresh.forEach((item) => showToast(item.title, item.body, item.url));
+        }
+        const viewingChannel = document.body.dataset.chatChannel || '';
+        const chatFresh = (data.chat_items || []).filter((item) => item.channel !== viewingChannel);
+        if (!state.muted.has('chat') && chatFresh.length) {
+          if (chatFresh.length > 2) {
+            showToast(chatFresh.length + ' new chat messages', chatFresh.map((item) => item.channel_label).filter((v, i, a) => a.indexOf(v) === i).join(', '), chatFresh[chatFresh.length - 1].url);
+          } else {
+            chatFresh.forEach((item) => showToast('New in ' + item.channel_label, item.sender + ': ' + item.message, item.url));
+          }
+        }
+        state.since = Math.max(state.since, data.latest_id || 0);
+        state.chatSince = Math.max(state.chatSince, data.latest_chat_id || 0);
+        // Another open tab may already have shown these.
+        storage.set(toastedKey, Math.max(seen, state.since));
+      } catch (error) {
+        // Signed-out state is handled by App.api.
+      } finally {
+        polling = false;
+      }
+    };
+    setInterval(pollNotifications, 15000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollNotifications(); } });
+  }
+
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('form[data-submit-once][data-submitting="1"]').forEach(unlockForm);

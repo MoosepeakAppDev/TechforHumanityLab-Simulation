@@ -84,6 +84,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             notifyAllUsers($pdo, 'Simulation state changed', 'The simulation is now ' . $stateLabel . '.', 'public/news.php', (int)$user['id']);
         }
 
+        if ($nextState === 'active' && ($dayChanged || $stateChanged)) {
+            sendDailySubmissionReminders($pdo, $nextDay);
+        }
+
         $currentDay = $nextDay;
         $currentState = $nextState;
         $message = 'Control Center updated.';

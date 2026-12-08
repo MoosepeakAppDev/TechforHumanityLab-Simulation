@@ -20,6 +20,9 @@ $flashError = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_error']);
 
 $messages = chatMessages($pdo, $channel, 0, 0, 30);
+if ($messages && empty($_GET['ajax'])) {
+    markChatRead($pdo, (int)$user['id'], $channel, (int)end($messages)['id']);
+}
 $ajaxRequest = !empty($_GET['ajax']);
 // One token per rendered composer, so several open tabs can all post.
 $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
@@ -99,6 +102,7 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
       const messageCount = document.getElementById('message-count');
       const channel = <?= json_encode($channel) ?>;
       const MAX_MESSAGES = 200;
+      document.body.dataset.chatChannel = channel; // no toasts for the channel being read
       const POLL_MS = 8000;
       const ids = () => Array.from(chatFeed.querySelectorAll('[data-message-id]')).map(node => Number(node.dataset.messageId));
       let lastId = Math.max(0, ...ids());
@@ -141,7 +145,7 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
         }
         polling = true;
         try {
-          const data = await SimApp.api('GET', 'public/api/chat.php', { channel, after_id: lastId });
+          const data = await SimApp.api('GET', 'public/api/chat.php', { channel, after_id: lastId, mark_read: 1 });
           if (data.messages && data.messages.length) {
             const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
             const fragment = document.createDocumentFragment();

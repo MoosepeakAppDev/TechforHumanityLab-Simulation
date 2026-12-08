@@ -13,9 +13,10 @@ $reportId = (int)($_GET['id'] ?? 0);
 $reportSql = 'SELECT reports.*, COALESCE(reports.submitted_by_name, users.full_name) AS submitter_name FROM reports LEFT JOIN users ON users.id = reports.user_id WHERE reports.id = ?';
 $params = [$reportId];
 if (!in_array($user['role'] ?? '', ['admin', 'red_team'], true)) {
-    $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?) )";
+    $reportSql .= " AND (reports.status IN ('accepted', 'finalized') OR reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?) OR EXISTS (SELECT 1 FROM report_collaborators rc WHERE rc.report_id = reports.id AND rc.user_id = ?))";
     $params[] = (int)$user['id'];
     $params[] = (string)$user['full_name'];
+    $params[] = (int)$user['id'];
 }
 $reportStmt = $pdo->prepare($reportSql . ' LIMIT 1');
 $reportStmt->execute($params);

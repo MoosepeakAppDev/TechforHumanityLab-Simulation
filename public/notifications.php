@@ -9,6 +9,20 @@ require_once __DIR__ . '/../includes/security.php';
 $pdo = getDb();
 $auth = new Auth($pdo);
 $user = $auth->requireLogin();
+$settingsMessage = '';
+
+// Opening a notification marks it read and goes to the related page.
+if (isset($_GET['open'])) {
+    $openStmt = $pdo->prepare('SELECT related_url FROM notifications WHERE id = ? AND user_id = ? LIMIT 1');
+    $openStmt->execute([(int)$_GET['open'], (int)$user['id']]);
+    $target = $openStmt->fetchColumn();
+    if ($target !== false) {
+        $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')->execute([(int)$_GET['open'], (int)$user['id']]);
+        $relatedUrl = safeRelatedUrl((string)$target);
+        header('Location: ' . appUrl($relatedUrl ?? 'public/notifications.php'));
+        exit;
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken();
@@ -21,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'mark_all') {
         $stmt = $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?');
         $stmt->execute([$user['id']]);
+    } elseif ($action === 'mute') {
+        setUserMutedTypes($pdo, (int)$user['id'], (array)($_POST['muted_types'] ?? []));
+        $settingsMessage = 'Notification settings saved.';
     }
 }
 
@@ -34,6 +51,7 @@ $notifications = $stmt->fetchAll();
 $stmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
 $stmt->execute([$user['id']]);
 $unreadCount = (int)$stmt->fetchColumn();
+$mutedTypes = userMutedTypes($pdo, (int)$user['id']);
 ?>
 <!doctype html>
 <html lang="en">
@@ -60,17 +78,38 @@ $unreadCount = (int)$stmt->fetchColumn();
       </form>
     <?php endif; ?>
 
+    <?php if ($settingsMessage): ?><p class="success" role="status"><?= htmlspecialchars($settingsMessage) ?></p><?php endif; ?>
+    <details class="card notification-settings" <?= $settingsMessage ? 'open' : '' ?>>
+      <summary>Mute settings</summary>
+      <form method="post">
+        <?= csrfField() ?>
+        <input type="hidden" name="action" value="mute">
+        <fieldset>
+          <legend>Turn off pop-ups and badge counts for:</legend>
+          <?php foreach (notificationTypes() as $type => $label): ?>
+            <label class="checkbox-row">
+              <input type="checkbox" name="muted_types[]" value="<?= htmlspecialchars($type) ?>" <?= in_array($type, $mutedTypes, true) ? 'checked' : '' ?>>
+              <span><?= htmlspecialchars($label) ?></span>
+            </label>
+          <?php endforeach; ?>
+        </fieldset>
+        <p class="form-note">Muted notifications are still listed here. Unread direct messages always show a badge on Messages, even when muted.</p>
+        <button type="submit">Save settings</button>
+      </form>
+    </details>
+
     <section class="notification-list">
       <?php if (!$notifications): ?><p class="empty-state">No notifications yet.</p><?php endif; ?>
       <?php foreach ($notifications as $notification): ?>
         <article class="notification-item <?= (int)$notification['is_read'] === 0 ? 'unread' : '' ?>">
           <div>
+            <span class="notification-type"><?= htmlspecialchars(notificationTypeLabel((string)($notification['type'] ?? 'general'))) ?></span>
             <strong><?= htmlspecialchars($notification['title']) ?></strong>
             <?php if (!empty($notification['body'])): ?><p><?= htmlspecialchars($notification['body']) ?></p><?php endif; ?>
             <small><?= htmlspecialchars($notification['created_at']) ?></small>
             <?php $relatedUrl = safeRelatedUrl($notification['related_url'] ?? null); ?>
             <?php if ($relatedUrl): ?>
-              <a href="<?= htmlspecialchars(appUrl($relatedUrl)) ?>">Open related page</a>
+              <a href="<?= htmlspecialchars(appUrl('public/notifications.php?open=' . (int)$notification['id'])) ?>">Open related page</a>
             <?php endif; ?>
           </div>
           <?php if ((int)$notification['is_read'] === 0): ?>

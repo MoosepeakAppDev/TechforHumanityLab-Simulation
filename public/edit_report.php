@@ -65,6 +65,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $updateStmt = $pdo->prepare("UPDATE reports SET title = ?, body = ?, collaborated_roles = ?, status = ?, updated_at = NOW() WHERE id = ?");
         $updateStmt->execute([$title, $body, $collaboratedRolesText, $nextStatus, $reportId]);
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
+        syncReportCollaborators($pdo, $reportId, $user);
         clearAutosaveDraft($pdo, (int)$user['id'], 'report:edit:' . $reportId);
         if ($nextStatus === 'submitted') {
             awardPoint($pdo, $user, 'report_updated', $reportId);

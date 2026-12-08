@@ -134,6 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
             }
         }
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
+        syncReportCollaborators($pdo, $reportId, $user);
         if ($status === 'submitted') {
             awardPoint($pdo, $user, 'report_submitted', $reportId);
             logActivity($pdo, 'report_submitted', 'Report submitted' . ($isLate ? ' late' : '') . ': ' . $title, $body, $user, 'public/reports.php');

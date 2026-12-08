@@ -12,4 +12,8 @@ if (!array_key_exists($channel, CHAT_CHANNELS) || !canAccessChatChannelForUser($
 $afterId = max(0, (int)($_GET['after_id'] ?? 0));
 $beforeId = max(0, (int)($_GET['before_id'] ?? 0));
 $rows = chatMessages($pdo, $channel, $afterId, $beforeId, $beforeId > 0 ? 30 : 50);
+if (!empty($_GET['mark_read']) && $beforeId === 0) {
+    // The tab is open on this channel, so these posts have been seen.
+    markChatRead($pdo, (int)$user['id'], $channel, $rows ? (int)end($rows)['id'] : $afterId);
+}
 apiJson(['messages' => array_map('chatMessageForJson', $rows), 'has_more' => $beforeId > 0 && count($rows) === 30]);
