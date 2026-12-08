@@ -27,7 +27,7 @@ error_reporting(E_ALL);
 require_once __DIR__ . '/security.php';
 
 $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
-if (PHP_SAPI !== 'cli' && $currentScript !== 'install.php') {
+if (PHP_SAPI !== 'cli' && $currentScript !== 'install.php' && !defined('SIM_TEST_MODE')) {
     $installed = file_exists(dirname(__DIR__) . '/.installed') && file_exists(__DIR__ . '/installed_config.php');
     if (!$installed) {
         $scriptDir = dirname($_SERVER['SCRIPT_NAME'] ?? '/');

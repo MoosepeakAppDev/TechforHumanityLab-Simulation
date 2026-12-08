@@ -1,0 +1,112 @@
+<?php
+// Versioned, reversible schema migrations.
+//
+// Each entry has an `up` and a `down` callable. Migrations are applied in key
+// order by runMigrations() (called from ensureDatabaseSchema) and recorded in
+// `schema_migrations`. Roll back with:  php tools/migrate.php down [steps]
+//
+// Rules for new migrations:
+//  * Additive only in `up` (new tables / nullable columns / indexes). Never
+//    rewrite or delete existing participant data.
+//  * `down` must remove exactly what `up` added, so a rollback returns the
+//    schema to its previous shape. Rows written into new tables are lost on
+//    rollback; rows in pre-existing tables are never touched.
+//  * MySQL DDL auto-commits, so every step must be safe to re-run (use the
+//    helpers below, which check before changing anything).
+
+function migrationTableExists(PDO $pdo, string $table): bool {
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?');
+    $stmt->execute([$table]);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+function migrationColumnExists(PDO $pdo, string $table, string $column): bool {
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $stmt->execute([$table, $column]);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+function migrationIndexExists(PDO $pdo, string $table, string $index): bool {
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $stmt->execute([$table, $index]);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+function migrationAddColumn(PDO $pdo, string $table, string $column, string $definition): void {
+    if (migrationTableExists($pdo, $table) && !migrationColumnExists($pdo, $table, $column)) {
+        $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+function migrationDropColumn(PDO $pdo, string $table, string $column): void {
+    if (migrationTableExists($pdo, $table) && migrationColumnExists($pdo, $table, $column)) {
+        $pdo->exec("ALTER TABLE `$table` DROP COLUMN `$column`");
+    }
+}
+
+function migrationAddIndex(PDO $pdo, string $table, string $index, string $definition): void {
+    if (migrationTableExists($pdo, $table) && !migrationIndexExists($pdo, $table, $index)) {
+        $pdo->exec("ALTER TABLE `$table` ADD $definition");
+    }
+}
+
+function migrationDropIndex(PDO $pdo, string $table, string $index): void {
+    if (migrationTableExists($pdo, $table) && migrationIndexExists($pdo, $table, $index)) {
+        $pdo->exec("ALTER TABLE `$table` DROP INDEX `$index`");
+    }
+}
+
+function migrationDropTable(PDO $pdo, string $table): void {
+    $pdo->exec("DROP TABLE IF EXISTS `$table`");
+}
+
+function appMigrations(): array {
+    return [];
+}
+
+function ensureMigrationsTable(PDO $pdo): void {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (
+        migration VARCHAR(190) PRIMARY KEY,
+        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )');
+}
+
+function appliedMigrations(PDO $pdo): array {
+    ensureMigrationsTable($pdo);
+    return $pdo->query('SELECT migration FROM schema_migrations ORDER BY migration ASC')->fetchAll(PDO::FETCH_COLUMN);
+}
+
+/** Applies every pending migration in order. Returns the names applied. */
+function runMigrations(PDO $pdo): array {
+    $applied = array_flip(appliedMigrations($pdo));
+    $migrations = appMigrations();
+    ksort($migrations);
+    $ran = [];
+    $record = $pdo->prepare('INSERT INTO schema_migrations (migration) VALUES (?)');
+    foreach ($migrations as $name => $migration) {
+        if (isset($applied[$name])) {
+            continue;
+        }
+        ($migration['up'])($pdo);
+        $record->execute([$name]);
+        $ran[] = $name;
+    }
+    return $ran;
+}
+
+/** Reverts the most recently applied migrations. Returns the names reverted. */
+function rollbackMigrations(PDO $pdo, int $steps = 1): array {
+    $migrations = appMigrations();
+    $applied = array_reverse(appliedMigrations($pdo));
+    $reverted = [];
+    $delete = $pdo->prepare('DELETE FROM schema_migrations WHERE migration = ?');
+    foreach (array_slice($applied, 0, max(0, $steps)) as $name) {
+        if (!isset($migrations[$name])) {
+            throw new RuntimeException('Cannot roll back unknown migration ' . $name);
+        }
+        ($migrations[$name]['down'])($pdo);
+        $delete->execute([$name]);
+        $reverted[] = $name;
+    }
+    return $reverted;
+}

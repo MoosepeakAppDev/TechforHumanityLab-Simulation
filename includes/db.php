@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/positions.php';
+require_once __DIR__ . '/migrations.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {
@@ -20,6 +21,18 @@ function ensureDatabaseSchema(PDO $pdo): void {
     static $checked = false;
     if ($checked) {
         return;
+    }
+    // The full check below runs ~70 INFORMATION_SCHEMA queries. Skip it when the
+    // schema code has not changed since the last successful run.
+    $schemaVersion = schemaCodeVersion();
+    try {
+        $stmt = $pdo->query("SELECT setting_value FROM simulation_settings WHERE setting_key = 'schema_version' LIMIT 1");
+        if ($stmt && (string)$stmt->fetchColumn() === $schemaVersion) {
+            $checked = true;
+            return;
+        }
+    } catch (Throwable $e) {
+        // Fresh install or missing table: fall through to the full check.
     }
 
     addColumnIfMissing($pdo, 'reports', 'user_id', 'INT NULL');
@@ -347,7 +360,20 @@ function ensureDatabaseSchema(PDO $pdo): void {
         $pdo->exec("INSERT INTO simulation_settings (setting_key, setting_value) VALUES ('daily_reflections_migrated', '1') ON DUPLICATE KEY UPDATE setting_value = '1'");
     }
 
+    if (getSimulationSetting($pdo, 'migrations_paused', '0') !== '1') {
+        runMigrations($pdo);
+        setSimulationSetting($pdo, 'schema_version', $schemaVersion);
+    }
     $checked = true;
+}
+
+function schemaCodeVersion(): string {
+    $parts = [];
+    foreach (['db.php', 'migrations.php', 'positions.php', 'schema.php'] as $file) {
+        $path = __DIR__ . '/' . $file;
+        $parts[] = $file . ':' . (is_file($path) ? filesize($path) . ':' . filemtime($path) : 'missing');
+    }
+    return substr(md5(implode('|', $parts)), 0, 16);
 }
 
 function getSimulationSetting(PDO $pdo, string $key, string $default = ''): string {

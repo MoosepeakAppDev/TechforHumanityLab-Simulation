@@ -16,3 +16,5 @@
 .DS_Store
 /.phpunit.result.cache
 /vendor/
+# Session files (see includes/session.php)
+/storage/sessions/
