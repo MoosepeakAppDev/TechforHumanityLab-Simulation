@@ -25,8 +25,8 @@ function streamInjectCsv(PDO $pdo, string $download): void {
 
     $handle = fopen('php://output', 'w');
     if ($download === 'template') {
-        csvRow($handle, ['title', 'description', 'address', 'latitude', 'longitude', 'release_day', 'image_path']);
-        csvRow($handle, ['Example map inject', 'Incident description or control-cell inject text.', '1 Times Square, New York, NY', '', '', '1', '']);
+        csvRow($handle, ['title', 'description', 'address', 'latitude', 'longitude', 'release_day', 'image_path', 'required_roles', 'article_id', 'document_url']);
+        csvRow($handle, ['Example map inject', 'Incident description or control-cell inject text.', '1 Times Square, New York, NY', '', '', '1', '', 'Mayor; EMS', '', '']);
     } else {
         csvRow($handle, ['id', 'title', 'description', 'address', 'latitude', 'longitude', 'release_day', 'image_path', 'created_at']);
         $stmt = $pdo->query('SELECT id, title, description, location, latitude, longitude, release_day, image_path, created_at FROM map_injects ORDER BY release_day ASC, created_at ASC');
@@ -113,6 +113,23 @@ function storeInjectUpload(array $file): ?string {
 function notifyMapInjectPublished(PDO $pdo, string $title, array $user): void {
     logActivity($pdo, 'map_inject_added', 'Map inject added: ' . $title, null, $user, 'public/map_live.php');
     notifyAllUsers($pdo, 'New map inject posted', $title . ' has been added to the live map.', 'public/map_live.php', (int)$user['id']);
+}
+
+function injectSupportFieldsHtml(array $positions, array $newsItems, ?array $inject, string $idSuffix): string {
+    $required = $inject ? injectRequiredPositions($inject) : [];
+    $html = '<label for="required-positions-' . $idSuffix . '">Required / responsible roles (students in these roles see it under My Incidents)</label>';
+    $html .= '<select id="required-positions-' . $idSuffix . '" name="required_positions[]" multiple size="5">';
+    foreach ($positions as $position) {
+        $html .= '<option value="' . htmlspecialchars($position, ENT_QUOTES, 'UTF-8') . '"' . (in_array($position, $required, true) ? ' selected' : '') . '>' . htmlspecialchars($position, ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    $html .= '</select>';
+    $html .= '<label for="news-item-' . $idSuffix . '">Supporting article</label><select id="news-item-' . $idSuffix . '" name="news_item_id"><option value="">None</option>';
+    foreach ($newsItems as $item) {
+        $html .= '<option value="' . (int)$item['id'] . '"' . ((int)($inject['news_item_id'] ?? 0) === (int)$item['id'] ? ' selected' : '') . '>Day ' . (int)$item['release_day'] . ' · ' . htmlspecialchars((string)$item['headline'], ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    $html .= '</select>';
+    $html .= '<label for="document-url-' . $idSuffix . '">Supporting document link (https:// or media library file)</label><input id="document-url-' . $idSuffix . '" type="text" name="document_url" value="' . htmlspecialchars((string)($inject['document_url'] ?? ''), ENT_QUOTES, 'UTF-8') . '" placeholder="Optional">';
+    return $html;
 }
 
 if (isset($_GET['download']) && in_array($_GET['download'], ['template', 'injects'], true)) {
@@ -277,6 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $updateStmt = $pdo->prepare('UPDATE map_injects SET title = ?, description = ?, location = ?, latitude = ?, longitude = ?, image_path = ?, media_id = ?, release_day = ? WHERE id = ?');
                 $updateStmt->execute([$title, $description, $location, $latValue, $lngValue, $nextImagePath, $mediaId > 0 ? $mediaId : null, $releaseDay, $injectId]);
+                saveInjectSupport($pdo, $injectId, (array)($_POST['required_positions'] ?? []), (int)($_POST['news_item_id'] ?? 0), (string)($_POST['document_url'] ?? ''));
                 logActivity($pdo, 'map_inject_updated', 'Map inject updated: ' . $title, $description, $user, 'public/post_inject.php');
                 $message = 'Map inject updated.';
             } catch (Throwable $e) {
@@ -347,6 +365,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $imagePath,
                     $releaseDay,
                 ]);
+                saveInjectSupport($pdo, (int)$pdo->lastInsertId(), explode(';', csvValue($row, $indexes, 'required_roles')), (int)csvValue($row, $indexes, 'article_id'), (string)(safeStoredResourcePath(csvValue($row, $indexes, 'document_url')) ?? ''));
                 $inserted++;
             }
             fclose($handle);
@@ -389,6 +408,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $stmt = $pdo->prepare('INSERT INTO map_injects (title, description, location, latitude, longitude, image_path, media_id, release_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
                 $stmt->execute([$title, $description, $location, $latValue, $lngValue, $imagePath, $mediaId > 0 ? $mediaId : null, $releaseDay]);
+                saveInjectSupport($pdo, (int)$pdo->lastInsertId(), (array)($_POST['required_positions'] ?? []), (int)($_POST['news_item_id'] ?? 0), (string)($_POST['document_url'] ?? ''));
                 if ($addToTimeline) {
                     $coordinateText = $latValue !== null && $lngValue !== null ? ' (' . $latValue . ', ' . $lngValue . ')' : '';
                     $timelineDescription = $description . ' Location: ' . $location . $coordinateText . '.';
@@ -417,6 +437,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $pdo->query('SELECT * FROM map_injects ORDER BY release_day ASC, created_at DESC');
 $injects = $stmt->fetchAll();
 $mediaItems = $pdo->query('SELECT id, title, file_path FROM media_library ORDER BY created_at DESC')->fetchAll();
+$supportPositions = simulationPositions($pdo);
+$supportNews = $pdo->query('SELECT id, headline, release_day FROM news_items ORDER BY release_day ASC, headline ASC')->fetchAll();
 ?>
 <!doctype html>
 <html lang="en">
@@ -438,7 +460,7 @@ $mediaItems = $pdo->query('SELECT id, title, file_path FROM media_library ORDER 
         <?= csrfField() ?>
         <input type="hidden" name="action" value="csv">
         <h2>Import CSV</h2>
-        <p class="form-note">Columns: title, description, address or location, release_day, optional latitude, longitude, image_path.</p>
+        <p class="form-note">Columns: title, description, address or location, release_day, optional latitude, longitude, image_path, required_roles (separated by semicolons), article_id, document_url.</p>
         <p>
           <a class="button-link" href="<?= htmlspecialchars(appUrl('public/post_inject.php?download=template')) ?>">Download CSV Template</a>
           <a class="button-link" href="<?= htmlspecialchars(appUrl('public/post_inject.php?download=injects')) ?>">Download All Incidents CSV</a>
@@ -485,6 +507,7 @@ $mediaItems = $pdo->query('SELECT id, title, file_path FROM media_library ORDER 
           <option value="<?= (int)$media['id'] ?>"><?= htmlspecialchars($media['title']) ?></option>
         <?php endforeach; ?>
       </select>
+      <?= injectSupportFieldsHtml($supportPositions, $supportNews, null, 'new') ?>
       <label class="checkbox-row">
         <input type="checkbox" name="add_to_timeline" value="1" checked>
         Add incident to timeline
@@ -593,6 +616,7 @@ $mediaItems = $pdo->query('SELECT id, title, file_path FROM media_library ORDER 
                 <input type="checkbox" name="clear_image" value="1">
                 Clear current image
               </label>
+              <?= injectSupportFieldsHtml($supportPositions, $supportNews, $inject, (string)(int)$inject['id']) ?>
               <button type="submit">Save Changes</button>
             </form>
           </article>

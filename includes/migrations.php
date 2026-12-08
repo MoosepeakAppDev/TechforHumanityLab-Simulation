@@ -192,6 +192,19 @@ function appMigrations(): array {
                 migrationDropColumn($pdo, 'users', 'photo_prompt_dismissed_at');
             },
         ],
+        // Step 4: which roles an incident needs, and its supporting article/document.
+        '2026_12_08_08_incident_roles_and_sources' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'map_injects', 'required_positions', 'TEXT NULL');
+                migrationAddColumn($pdo, 'map_injects', 'news_item_id', 'INT NULL');
+                migrationAddColumn($pdo, 'map_injects', 'document_url', 'VARCHAR(500) NULL');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropColumn($pdo, 'map_injects', 'document_url');
+                migrationDropColumn($pdo, 'map_injects', 'news_item_id');
+                migrationDropColumn($pdo, 'map_injects', 'required_positions');
+            },
+        ],
     ];
 }
 

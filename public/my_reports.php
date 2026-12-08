@@ -9,9 +9,24 @@ $pdo = getDb();
 $auth = new Auth($pdo);
 $user = $auth->requireRole(['student', 'admin', 'red_team']);
 
-$stmt = $pdo->prepare('SELECT * FROM reports WHERE user_id = ? OR (user_id IS NULL AND submitted_by_name = ?) ORDER BY created_at DESC');
-$stmt->execute([$user['id'], $user['full_name']]);
-$reports = $stmt->fetchAll();
+// Every report this user wrote or is tagged on as a collaborator.
+$scope = in_array($_GET['scope'] ?? '', ['authored', 'tagged'], true) ? (string)$_GET['scope'] : 'all';
+[$participantSql, $participantParams] = reportParticipantCondition($pdo, $user, 'reports');
+$sql = 'SELECT reports.*, (reports.user_id = ? OR (reports.user_id IS NULL AND reports.submitted_by_name = ?)) AS is_author, rc.source AS tag_source, adder.full_name AS tagged_by
+    FROM reports
+    LEFT JOIN report_collaborators rc ON rc.report_id = reports.id AND rc.user_id = ?
+    LEFT JOIN users adder ON adder.id = rc.added_by_user_id
+    WHERE (' . $participantSql . ' OR (reports.user_id IS NULL AND reports.submitted_by_name = ?))';
+$params = array_merge([(int)$user['id'], (string)$user['full_name'], (int)$user['id']], $participantParams, [(string)$user['full_name']]);
+$stmt = $pdo->prepare($sql . ' ORDER BY reports.created_at DESC');
+$stmt->execute($params);
+$allReports = $stmt->fetchAll();
+$reports = array_values(array_filter($allReports, static function ($report) use ($scope) {
+    $isAuthor = (int)$report['is_author'] === 1;
+    return $scope === 'all' || ($scope === 'authored' && $isAuthor) || ($scope === 'tagged' && !$isAuthor);
+}));
+$authoredCount = count(array_filter($allReports, static fn($report) => (int)$report['is_author'] === 1));
+$taggedCount = count($allReports) - $authoredCount;
 
 $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ? ORDER BY created_at DESC');
 ?>
@@ -33,15 +48,27 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
   </header>
   <main class="container">
     <?php if (($_GET['submitted'] ?? '') === '1' && ($_GET['duplicate'] ?? '') === '1'): ?><p class="success" role="status">This report was already submitted, so no duplicate was created. It is shown below.</p><?php elseif (($_GET['submitted'] ?? '') === '1'): ?><p class="success" role="status">Your report was submitted and is now available below for review.</p><?php endif; ?>
-    <?php if (!$reports): ?><p class="empty-state">You have not submitted any reports yet.</p><?php endif; ?>
+    <nav class="channel-tabs" aria-label="Filter reports">
+      <a class="<?= $scope === 'all' ? 'active' : '' ?>" href="<?= htmlspecialchars(appUrl('public/my_reports.php')) ?>" <?= $scope === 'all' ? 'aria-current="page"' : '' ?>>All (<?= count($allReports) ?>)</a>
+      <a class="<?= $scope === 'authored' ? 'active' : '' ?>" href="<?= htmlspecialchars(appUrl('public/my_reports.php?scope=authored')) ?>" <?= $scope === 'authored' ? 'aria-current="page"' : '' ?>>Written by me (<?= $authoredCount ?>)</a>
+      <a class="<?= $scope === 'tagged' ? 'active' : '' ?>" href="<?= htmlspecialchars(appUrl('public/my_reports.php?scope=tagged')) ?>" <?= $scope === 'tagged' ? 'aria-current="page"' : '' ?>>Tagged as collaborator (<?= $taggedCount ?>)</a>
+    </nav>
+    <?php if (!$reports): ?><p class="empty-state"><?= $scope === 'tagged' ? 'Nobody has tagged you on a report yet.' : 'You have not written any reports yet.' ?></p><?php endif; ?>
     <?php foreach ($reports as $report): ?>
       <article class="card" id="report-<?= (int)$report['id'] ?>">
         <div class="panel-heading">
           <h2><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$report['id'])) ?>"><?= htmlspecialchars($report['title']) ?></a></h2>
           <span class="status-badge status-<?= htmlspecialchars($report['status']) ?>"><?= htmlspecialchars(reportStatusLabel($report['status'])) ?></span>
         </div>
+        <p class="report-relationship">
+          <?php if ((int)$report['is_author'] === 1): ?>
+            <span class="sector-tag">Written by you</span>
+          <?php else: ?>
+            <span class="sector-tag">You are tagged</span> by <?= htmlspecialchars((string)($report['submitted_by_name'] ?? 'another participant')) ?><?= $report['tag_source'] === 'direct' && !empty($report['tagged_by']) ? ' (added by ' . htmlspecialchars($report['tagged_by']) . ')' : ($report['tag_source'] === 'position' ? ' (tagged by role)' : '') ?>
+          <?php endif; ?>
+        </p>
         <?= reportLifecycleHtml((string)$report['status']) ?>
-        <p><?= htmlspecialchars($report['body']) ?></p>
+        <p><?= htmlspecialchars(mb_strimwidth((string)$report['body'], 0, 400, '…')) ?></p>
         <small><?= $report['status'] === 'draft' ? 'Created' : 'Submitted' ?> <?= htmlspecialchars($report['created_at']) ?></small><br>
         <?php if (!empty($report['deadline_label']) || !empty($report['report_day'])): ?>
           <small>
@@ -61,7 +88,7 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
         <?php endif; ?>
         <?php if (!empty($report['collaborated_roles'])): ?><small>Collaborated with: <?= htmlspecialchars($report['collaborated_roles']) ?></small><?php endif; ?>
         <?= reportEvidenceHtml($pdo, (int)$report['id']) ?>
-        <?php if ($report['status'] !== 'finalized'): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>">Edit Report</a></p><?php endif; ?>
+        <?php if ($report['status'] !== 'finalized' && (int)$report['is_author'] === 1): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>">Edit Report</a></p><?php endif; ?>
         <?php $feedbackStmt->execute([(int)$report['id']]); $feedbackItems = $feedbackStmt->fetchAll(); ?>
         <section class="feedback-strip">
           <h3>Review Feedback</h3>

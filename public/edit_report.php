@@ -36,6 +36,7 @@ if ($report) {
 }
 
 $collaborationOptions = array_values(array_unique(array_merge(simulationPositions($pdo), $selectedCollaborators)));
+$panelInject = ($report && !empty($selectedEvidence['injects'])) ? releasedInject($pdo, (int)$selectedEvidence['injects'][0], $currentDay, true) : null;
 
 if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken();
@@ -104,6 +105,8 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php else: ?>
       <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
       <?php if ($message): ?><p class="<?= htmlspecialchars($messageClass) ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
+      <div class="report-workspace<?= $panelInject ? ' has-panel' : '' ?>">
+      <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
       <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, 'report:edit:' . (int)$report['id']) ?>>
         <?= csrfField() ?>
         <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
@@ -157,6 +160,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
           <?php endif; ?>
         </div>
       </form>
+      </div>
     <?php endif; ?>
   </main>
 </body>

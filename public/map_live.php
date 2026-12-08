@@ -10,7 +10,7 @@ $auth = new Auth($pdo);
 $user = $auth->requireLogin();
 $currentDay = getCurrentSimulationDay($pdo);
 
-$stmt = $pdo->prepare('SELECT mi.* FROM map_injects mi WHERE mi.release_day <= ? AND mi.is_cleared = 0 AND NOT EXISTS (SELECT 1 FROM report_inject_links ril JOIN reports r ON r.id = ril.report_id WHERE ril.inject_id = mi.id AND r.status IN ("accepted", "finalized")) ORDER BY mi.release_day DESC, mi.created_at DESC');
+$stmt = $pdo->prepare('SELECT mi.*, ni.headline AS article_headline FROM map_injects mi LEFT JOIN news_items ni ON ni.id = mi.news_item_id AND ni.release_day <= mi.release_day WHERE mi.release_day <= ? AND mi.is_cleared = 0 AND NOT EXISTS (SELECT 1 FROM report_inject_links ril JOIN reports r ON r.id = ril.report_id WHERE ril.inject_id = mi.id AND r.status IN ("accepted", "finalized")) ORDER BY mi.release_day DESC, mi.created_at DESC');
 $stmt->execute([$currentDay]);
 $injects = $stmt->fetchAll();
 if (($user['role'] ?? '') === 'student' && $injects) {
@@ -164,7 +164,8 @@ $canSubmitReport = true;
           <h3><?= htmlspecialchars($inject['title']) ?></h3>
           <p><?= htmlspecialchars($inject['description']) ?></p>
           <small>Day <?= (int)$inject['release_day'] ?> · <?= htmlspecialchars($inject['location']) ?></small>
-          <p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/submit_report.php?inject_id=' . (int)$inject['id'])) ?>">Submit report for this incident</a></p>
+          <?= injectSupportLinksHtml($inject) ?>
+          <p class="inline-actions"><a class="button-link" href="<?= htmlspecialchars(appUrl('public/submit_report.php?inject_id=' . (int)$inject['id'])) ?>">Submit report for this incident</a> <a href="<?= htmlspecialchars(appUrl('public/incident.php?id=' . (int)$inject['id'])) ?>">Incident details</a></p>
           <?php if (!empty($inject['image_path'])): ?>
             <img class="inject-image" src="<?= htmlspecialchars(appResourceUrl($inject['image_path'])) ?>" alt="<?= htmlspecialchars($inject['title']) ?>" loading="lazy" decoding="async">
           <?php endif; ?>
@@ -226,7 +227,8 @@ $canSubmitReport = true;
     const addMarker = (point, lat, lng) => {
       addIntensityArea(point, lat, lng);
       const image = point.imageUrl ? `<img src="${escapeHtml(point.imageUrl)}" alt="${escapeHtml(point.title)}" loading="lazy">` : '';
-      const reportLink = canSubmitReport ? `<p><a href="<?= htmlspecialchars(appUrl('public/submit_report.php')) ?>?inject_id=${encodeURIComponent(point.id)}">Submit report for this incident</a></p>` : '';
+      const reportLink = (canSubmitReport ? `<p><a href="<?= htmlspecialchars(appUrl('public/submit_report.php')) ?>?inject_id=${encodeURIComponent(point.id)}">Submit report for this incident</a></p>` : '')
+        + `<p><a href="<?= htmlspecialchars(appUrl('public/incident.php')) ?>?id=${encodeURIComponent(point.id)}">Incident details</a></p>`;
       const popup = `
         <div class="inject-popup">
           <h3>${escapeHtml(point.title)}</h3>

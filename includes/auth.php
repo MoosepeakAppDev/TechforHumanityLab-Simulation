@@ -286,6 +286,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         $groups['Simulation'][] = ['Task Checklist', appUrl('public/student_tasks.php')];
         $groups['Simulation'][] = ['Submit Report', appUrl('public/submit_report.php')];
         $groups['Simulation'][] = ['My Reports', appUrl('public/my_reports.php')];
+        $groups['Simulation'][] = ['My Incidents', appUrl('public/my_incidents.php')];
         $groups['Simulation'][] = ['Daily Reflection', appUrl('public/reflection.php')];
     }
 
@@ -293,6 +294,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         // Red team member who also covers an agency role.
         $groups['Simulation'][] = ['Submit Report', appUrl('public/submit_report.php')];
         $groups['Simulation'][] = ['My Reports', appUrl('public/my_reports.php')];
+        $groups['Simulation'][] = ['My Incidents', appUrl('public/my_incidents.php')];
     }
 
     if ($role !== 'admin') {
@@ -443,6 +445,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
             ['Submit Report', appUrl('public/submit_report.php'), true],
             ['Task Checklist', appUrl('public/student_tasks.php'), true],
             ['My Reports', appUrl('public/my_reports.php'), true],
+            ['My Incidents', appUrl('public/my_incidents.php'), true],
             ['Personnel Directory', appUrl('public/role_directory.php'), true],
             ['Open Chat', $chatUrl, true],
             ['Live Map', appUrl('public/map_live.php'), true],

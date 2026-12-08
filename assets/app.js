@@ -534,6 +534,37 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollNotifications(); } });
   }
 
+  /* ---------- Sticky header offset + incident panel tag status ---------- */
+  onReady(() => {
+    const topbar = document.querySelector('.topbar');
+    const setOffset = () => {
+      if (topbar) {
+        document.documentElement.style.setProperty('--topbar-height', topbar.offsetHeight + 'px');
+      }
+    };
+    setOffset();
+    window.addEventListener('resize', setOffset);
+
+    const panel = document.querySelector('.incident-panel');
+    const form = panel && panel.parentElement.querySelector('form');
+    if (panel && form) {
+      const refresh = () => {
+        panel.querySelectorAll('[data-required-position]').forEach((item) => {
+          const box = Array.from(form.querySelectorAll('input[name="collaborated_roles[]"]')).find((input) => input.value === item.dataset.requiredPosition);
+          const state = item.querySelector('[data-tag-state]');
+          const tagged = !!(box && box.checked);
+          item.classList.toggle('is-tagged', tagged);
+          if (state) {
+            state.textContent = tagged ? '✓ Tagged' : (box ? 'Not tagged' : 'Your role');
+          }
+        });
+      };
+      form.addEventListener('change', refresh);
+      form.addEventListener('sim:restored', refresh);
+      refresh();
+    }
+  });
+
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('form[data-submit-once][data-submitting="1"]').forEach(unlockForm);

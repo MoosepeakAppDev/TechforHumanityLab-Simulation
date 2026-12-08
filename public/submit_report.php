@@ -45,6 +45,7 @@ if ($aarMode) {
     $selectedDeadline = afterActionReportDeadline($pdo);
     $selectedDeadlineId = $selectedDeadline ? (int)$selectedDeadline['id'] : 0;
 }
+$panelInject = $selectedInjectId > 0 ? releasedInject($pdo, $selectedInjectId, $currentDay) : null;
 $selectedInjectTitle = '';
 if ($selectedInjectId > 0) {
   $injectStmt = $pdo->prepare('SELECT title FROM map_injects WHERE id = ? AND release_day <= ? AND is_cleared = 0 LIMIT 1');
@@ -183,6 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         <p>To submit a separate report anyway, tick “Submit as a separate report” below and submit again. Your text is still in the form.</p>
       </section>
     <?php endif; ?>
+    <div class="report-workspace<?= $panelInject ? ' has-panel' : '' ?>">
+    <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
     <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, $autosaveKey) ?>>
       <?= csrfField() ?>
       <input type="hidden" name="submission_token" value="<?= htmlspecialchars($submissionToken) ?>">
@@ -271,6 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         <button type="submit" name="save_mode" value="draft" <?= $lockMessage ? 'disabled' : '' ?>>Save Draft</button>
       </div>
     </form>
+    </div>
     <?php endif; ?>
   </main>
 </body>

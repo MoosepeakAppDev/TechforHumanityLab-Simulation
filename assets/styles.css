@@ -3047,3 +3047,40 @@ body.theme-light .person-chip { background: #e7eef7; }
 .role-directory-group .panel-heading { justify-content: flex-start; flex-wrap: wrap; gap: 0.5rem; }
 .role-directory-group .panel-heading h2 { margin-right: auto; }
 .presence { display: block; }
+
+/* Report editor with the incident kept in view */
+.report-workspace.has-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
+.report-workspace.has-panel > form { grid-column: 1; grid-row: 1; margin: 0; }
+.incident-panel {
+  grid-column: 2; grid-row: 1;
+  position: sticky; top: calc(var(--topbar-height, 96px) + 0.75rem);
+  max-height: calc(100vh - var(--topbar-height, 96px) - 1.5rem); overflow-y: auto;
+  padding: 1rem; border-radius: 14px; background: rgba(15, 39, 68, 0.92); border: 1px solid rgba(243, 178, 79, 0.55);
+}
+.incident-panel h2 { margin: 0.2rem 0; font-size: 1.15rem; }
+.incident-panel h3 { font-size: 1rem; margin: 0.9rem 0 0.4rem; }
+.incident-panel-body { max-height: 14rem; overflow-y: auto; padding-right: 0.25rem; }
+body.theme-light .incident-panel { background: #ffffff; color: #102033; border-color: #a76400; }
+.required-roles { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.required-roles li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.required-roles.compact li { justify-content: space-between; padding: 0.3rem 0.5rem; border-radius: 6px; background: rgba(255,255,255,0.06); }
+.required-roles .tag-state { font-size: 0.8rem; font-weight: 700; }
+.required-roles li.is-tagged .tag-state { color: #9ff0b4; }
+body.theme-light .required-roles li.is-tagged .tag-state { color: #0b6b2b; }
+.incident-sources { margin: 0.5rem 0; }
+@media (max-width: 900px) {
+  .report-workspace.has-panel { grid-template-columns: 1fr; }
+  .incident-panel { grid-column: 1; grid-row: 1; position: static; max-height: none; }
+  .report-workspace.has-panel > form { grid-row: 2; }
+}
+/* overflow-x:hidden on html/body made them scroll containers, which silently
+   disabled every position:sticky element (the header and the incident panel).
+   clip prevents sideways scrolling without that side effect. */
+@supports (overflow: clip) {
+  html, body { overflow-x: clip; }
+}
+html { scroll-padding-top: calc(var(--topbar-height, 96px) + 0.75rem); }
+@media (max-width: 899px) {
+  .topbar { position: static; }
+  html { scroll-padding-top: 0; }
+}
