@@ -1,6 +1,21 @@
 <?php
 require_once __DIR__ . '/url.php';
 
+/** Returns an in-app path to send the user to after sign-in, or null. */
+function safeLoginRedirect(string $uri): ?string {
+    $path = (string)parse_url($uri, PHP_URL_PATH);
+    $query = (string)parse_url($uri, PHP_URL_QUERY);
+    $base = appBasePath();
+    if ($base !== '' && strpos($path, $base . '/') === 0) {
+        $path = substr($path, strlen($base));
+    }
+    $path = ltrim($path, '/');
+    if (!preg_match('#^public/[A-Za-z0-9_]+\.php$#', $path) || in_array(basename($path), ['login.php', 'logout.php'], true) || strpos($path, 'public/api/') === 0) {
+        return null;
+    }
+    return $path . ($query !== '' ? '?' . $query : '');
+}
+
 class Auth {
     private $pdo;
     private $lastLoginError = '';
@@ -50,33 +65,54 @@ class Auth {
         }
     }
 
-    public function requireLogin(): array {
+    /**
+     * The signed-in user with role/position refreshed from the database, or
+     * null when nobody is signed in or the account is suspended.
+     */
+    public function currentUser(): ?array {
         if (empty($_SESSION['user'])) {
-            header('Location: ' . appUrl('public/login.php'));
-            exit;
+            return null;
         }
 
         $stmt = $this->pdo->prepare('SELECT full_name, email, role, position, force_password_change, is_suspended FROM users WHERE id = ? LIMIT 1');
         $stmt->execute([(int)($_SESSION['user']['id'] ?? 0)]);
         $account = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$account || (int)$account['is_suspended'] === 1) {
-            $this->logout();
-            header('Location: ' . appUrl('public/login.php?suspended=1'));
-            exit;
+            return null;
         }
 
         foreach (['full_name', 'email', 'role', 'position', 'force_password_change'] as $field) {
             $_SESSION['user'][$field] = $account[$field];
         }
+        $this->touchLastSeen((int)($_SESSION['user']['id'] ?? 0));
+        return $_SESSION['user'];
+    }
+
+    public function requireLogin(): array {
+        $wasSignedIn = !empty($_SESSION['user']);
+        $user = $this->currentUser();
+        if ($user === null) {
+            if ($wasSignedIn) {
+                $this->logout();
+                header('Location: ' . appUrl('public/login.php?suspended=1'));
+                exit;
+            }
+            // Remember where the user was going so signing in returns them there
+            // (e.g. back to the report they were writing) instead of the dashboard.
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+                $_SESSION['login_redirect'] = safeLoginRedirect((string)($_SERVER['REQUEST_URI'] ?? ''));
+            }
+            header('Location: ' . appUrl('public/login.php' . (!empty($_SESSION['_expired']) ? '?expired=1' : '')));
+            exit;
+        }
 
         $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
-        if (!empty($_SESSION['user']['force_password_change']) && !in_array($currentScript, ['change_password.php', 'logout.php'], true)) {
+        if (!empty($user['force_password_change']) && !in_array($currentScript, ['change_password.php', 'logout.php'], true)) {
             header('Location: ' . appUrl('public/change_password.php'));
             exit;
         }
 
-        $this->touchLastSeen((int)($_SESSION['user']['id'] ?? 0));
-        return $_SESSION['user'];
+        return $user;
     }
 
     public function requireRole(array $allowedRoles): array {
@@ -114,6 +150,7 @@ class Auth {
 
         $this->recordLoginAttempt($email, true);
         session_regenerate_id(true);
+        unset($_SESSION['_expired']);
         $this->touchLastSeen((int)$user['id']);
         $_SESSION['user'] = [
             'id' => (int)$user['id'],
@@ -445,6 +482,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         'baseUrl' => appUrl(),
         'csrfToken' => function_exists('csrfToken') ? csrfToken() : '',
         'userId' => (int)($user['id'] ?? 0),
+        'clearDrafts' => function_exists('takeClearedDraftKeys') ? takeClearedDraftKeys() : [],
     ];
     echo '<script>window.SIM_APP_CONFIG = ' . json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ';</script>';
     echo '<script src="' . htmlspecialchars(appUrl('assets/app.js') . '?v=' . (string)@filemtime(dirname(__DIR__) . '/assets/app.js')) . '"></script>';

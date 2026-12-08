@@ -2,6 +2,7 @@
 require_once __DIR__ . '/positions.php';
 require_once __DIR__ . '/migrations.php';
 require_once __DIR__ . '/reports.php';
+require_once __DIR__ . '/autosave.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {

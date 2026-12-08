@@ -25,7 +25,9 @@ if ($auth && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_action'] ?? 
     verifyCsrfToken();
     $user = $auth->login(strtolower(trim($_POST['email'] ?? '')), $_POST['password'] ?? '');
     if ($user) {
-        header('Location: ' . appUrl());
+        $redirect = safeLoginRedirect((string)($_SESSION['login_redirect'] ?? ''));
+        unset($_SESSION['login_redirect']);
+        header('Location: ' . appUrl($redirect ?? ''));
         exit;
     }
     $error = $auth->getLastLoginError() ?: 'Invalid email or password.';
@@ -67,6 +69,8 @@ if ($auth && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_action'] ?? 
     }
 } elseif (!empty($_GET['suspended'])) {
     $error = 'This account is currently suspended. Please see the class instructor for help.';
+} elseif (!empty($_GET['expired'])) {
+    $error = 'Your session timed out. Sign in again to continue — unsaved report text is kept and will be restored.';
 }
 ?>
 <!doctype html>

@@ -65,6 +65,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $updateStmt = $pdo->prepare("UPDATE reports SET title = ?, body = ?, collaborated_roles = ?, status = ?, updated_at = NOW() WHERE id = ?");
         $updateStmt->execute([$title, $body, $collaboratedRolesText, $nextStatus, $reportId]);
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
+        clearAutosaveDraft($pdo, (int)$user['id'], 'report:edit:' . $reportId);
         if ($nextStatus === 'submitted') {
             awardPoint($pdo, $user, 'report_updated', $reportId);
             logActivity($pdo, 'report_updated', 'Report submitted for review: ' . $title, $body, $user, 'public/reports.php');
@@ -102,7 +103,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php else: ?>
       <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
       <?php if ($message): ?><p class="<?= htmlspecialchars($messageClass) ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
-      <form method="post" class="card" data-submit-once>
+      <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, 'report:edit:' . (int)$report['id']) ?>>
         <?= csrfField() ?>
         <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
         <label>Title</label>

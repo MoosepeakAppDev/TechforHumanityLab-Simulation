@@ -19,7 +19,7 @@ $collaborationOptions = array_values(array_filter(simulationPositions($pdo), sta
 $deadlineOptions = activeSubmissionDeadlines($pdo);
 $currentDay = getCurrentSimulationDay($pdo);
 $evidenceOptions = releasedReportEvidenceOptions($pdo, $currentDay);
-$selectedInjectId = (int)($_GET['inject_id'] ?? 0);
+$selectedInjectId = (int)($_GET['inject_id'] ?? $_POST['inject_id'] ?? 0);
 $statusUpdateMode = !empty($_GET['status_update']) || !empty($_POST['status_update']);
 $aarMode = !empty($_GET['aar']) || !empty($_POST['aar']) || !empty($_GET['after_action_review']) || !empty($_POST['after_action_review']);
 $selectedDeadlineId = (int)($_GET['deadline_id'] ?? $_POST['deadline_id'] ?? 0);
@@ -42,6 +42,7 @@ if ($prefilledTitle === '' && $aarMode) {
 }
 
 $message = '';
+$autosaveKey = 'report:new:' . ($aarMode ? 'aar' : ($statusUpdateMode ? 'status' : 'incident')) . ':' . ($aarMode ? 0 : $selectedInjectId);
 $duplicateWarning = null;
 $submissionToken = newSubmissionToken();
 $postedTitle = null;
@@ -87,9 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Please provide both a title and a report body.';
     } elseif ($existingByToken && $existingByToken['status'] !== 'draft') {
         // Same form posted twice (double click, network retry, back + resubmit).
+        clearAutosaveDraft($pdo, (int)$user['id'], $autosaveKey);
         header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$existingByToken['id'] . '#report-' . (int)$existingByToken['id']));
         exit;
     } elseif ($status === 'submitted' && !$existingByToken && ($identical = recentIdenticalReport($pdo, (int)$user['id'], $title, $body, $reportType))) {
+        clearAutosaveDraft($pdo, (int)$user['id'], $autosaveKey);
         header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$identical['id'] . '#report-' . (int)$identical['id']));
         exit;
     } elseif ($status === 'submitted' && !$aarMode && empty($_POST['confirm_duplicate']) && ($collaboratorReport = existingIncidentReportForUser($pdo, $user, $linkedInjectIds, (int)($existingByToken['id'] ?? 0)))) {
@@ -115,7 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$winner) {
                     throw $e;
                 }
-                header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$winner['id'] . '#report-' . (int)$winner['id']));
+                clearAutosaveDraft($pdo, (int)$user['id'], $autosaveKey);
+        header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$winner['id'] . '#report-' . (int)$winner['id']));
                 exit;
             }
         }
@@ -125,10 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             logActivity($pdo, 'report_submitted', 'Report submitted' . ($isLate ? ' late' : '') . ': ' . $title, $body, $user, 'public/reports.php');
             notifyRoles($pdo, ['admin', 'red_team'], 'New report submitted', $title . ' was submitted by ' . $user['full_name'] . ($isLate ? ' and marked late.' : '.'), 'public/red_team_queue.php', $user['id']);
             raiseInstructorAlert($pdo, 'report_submitted:' . $reportId, 'report_submitted', 'Report submitted', $title . ' was submitted by ' . $user['full_name'] . ($isLate ? ' and marked late.' : '.'), $isLate ? 'warning' : 'info', 'public/red_team_queue.php');
-            header('Location: ' . appUrl('public/my_reports.php?submitted=1&report_id=' . $reportId . '#report-' . $reportId));
+            clearAutosaveDraft($pdo, (int)$user['id'], $autosaveKey);
+        header('Location: ' . appUrl('public/my_reports.php?submitted=1&report_id=' . $reportId . '#report-' . $reportId));
             exit;
         } else {
             logActivity($pdo, 'report_drafted', 'Report draft saved: ' . $title, null, $user, 'public/my_reports.php');
+            clearAutosaveDraft($pdo, (int)$user['id'], $autosaveKey);
             $message = 'Draft saved. You can submit it from My Reports when it is ready.';
         }
     }
@@ -158,9 +164,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <p>To submit a separate report anyway, tick “Submit as a separate report” below and submit again. Your text is still in the form.</p>
       </section>
     <?php endif; ?>
-    <form method="post" class="card" data-submit-once>
+    <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, $autosaveKey) ?>>
       <?= csrfField() ?>
       <input type="hidden" name="submission_token" value="<?= htmlspecialchars($submissionToken) ?>">
+      <?php if ($selectedInjectId > 0): ?><input type="hidden" name="inject_id" value="<?= (int)$selectedInjectId ?>"><?php endif; ?>
       <?php if ($aarMode): ?><input type="hidden" name="aar" value="1"><?php endif; ?>
       <label>Title</label>
       <input type="text" name="title" value="<?= htmlspecialchars($postedTitle ?? $prefilledTitle) ?>" required>

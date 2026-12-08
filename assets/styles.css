@@ -2915,3 +2915,24 @@ body.theme-light button.danger-button {
 .notice-panel h2 { margin-top: 0; font-size: 1.1rem; }
 body.theme-light .notice-panel { color: #102033; background: #fff6e5; border-color: #a76400; }
 form[aria-busy="true"] { cursor: progress; }
+.autosave-status { min-height: 1.3em; margin: 0.4rem 0; font-size: 0.9rem; color: var(--muted); }
+.autosave-status[data-state="saved"] { color: #c7f7cf; }
+.autosave-status[data-state="error"] { color: #ffc9c9; font-weight: 600; }
+body.theme-light .autosave-status { color: #3d4f63; }
+body.theme-light .autosave-status[data-state="saved"] { color: #0b6b2b; }
+body.theme-light .autosave-status[data-state="error"] { color: #a1161b; }
+.autosave-restored {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+  margin: 0 0 0.8rem; padding: 0.6rem 0.8rem; border-radius: 8px;
+  background: rgba(199, 247, 207, 0.12); border: 1px solid rgba(199, 247, 207, 0.5);
+}
+body.theme-light .autosave-restored { background: #e9f8ec; border-color: #0b6b2b; color: #102033; }
+.link-button {
+  background: none; border: 0; padding: 0; margin: 0; width: auto; min-height: 0;
+  color: inherit; text-decoration: underline; cursor: pointer; font: inherit; box-shadow: none;
+}
+.session-banner {
+  margin: 0 0 1rem; padding: 0.8rem 1rem; border-radius: 10px;
+  background: #7a1016; color: #fff; border: 2px solid #ffc9c9;
+}
+.session-banner a { color: #fff; font-weight: 700; }

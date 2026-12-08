@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $stmt = $pdo->prepare("INSERT INTO student_reflections (user_id, student_name, reflection_day, noticed, information_used, would_do_differently) VALUES (?, ?, ?, ?, '', '') ON DUPLICATE KEY UPDATE noticed = VALUES(noticed), updated_at = NOW()");
         $stmt->execute([(int)$user['id'], $user['full_name'], $currentDay, $response]);
+        clearAutosaveDraft($pdo, (int)$user['id'], 'reflection:day:' . $currentDay);
         recordStudentTaskEvent($pdo, $user, 'reflection_submitted', $currentDay);
         logActivity($pdo, 'student_reflection_submitted', 'Day ' . $currentDay . ' reflection submitted: ' . $user['full_name'], null, $user, 'public/reflection.php');
         $message = 'Day ' . $currentDay . ' reflection saved.';
@@ -58,12 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <main id="main-content" class="container">
     <?php if ($message && $message !== $lockMessage): ?><p class="<?= htmlspecialchars($messageClass) ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
     <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php else: ?>
-    <form method="post" class="card">
+    <form method="post" class="card" data-submit-once<?= autosaveFormAttributes($pdo, $user, 'reflection:day:' . (int)$currentDay) ?>>
       <?= csrfField() ?>
       <input type="hidden" name="reflection_day" value="<?= (int)$currentDay ?>">
       <h2>Day <?= (int)$currentDay ?> Reflection</h2>
       <label for="daily-response"><?= htmlspecialchars(dailyReflectionPrompt()) ?></label>
       <textarea id="daily-response" name="response" rows="8" required><?= htmlspecialchars($response) ?></textarea>
+      <?= autosaveStatusHtml() ?>
       <button type="submit">Save Reflection</button>
     </form>
     <?php endif; ?>

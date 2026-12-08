@@ -73,6 +73,22 @@ function appMigrations(): array {
                 migrationDropColumn($pdo, 'reports', 'submission_token');
             },
         ],
+        // Step 1.2: server-side autosave of in-progress forms (reports, reflections, notes).
+        '2026_12_07_02_autosave_drafts' => [
+            'up' => static function (PDO $pdo): void {
+                $pdo->exec('CREATE TABLE IF NOT EXISTS autosave_drafts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    draft_key VARCHAR(120) NOT NULL,
+                    payload MEDIUMTEXT NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    UNIQUE KEY autosave_drafts_user_key (user_id, draft_key)
+                )');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'autosave_drafts');
+            },
+        ],
     ];
 }
 
