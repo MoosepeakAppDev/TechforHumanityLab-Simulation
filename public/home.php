@@ -275,7 +275,9 @@ $latestNews = dashboardReleasedNews($pdo, $currentDay);
 $liveInjectFilter = ' WHERE mi.release_day <= ' . (int)$currentDay . ' AND mi.is_cleared = 0 AND NOT EXISTS (SELECT 1 FROM report_inject_links ril JOIN reports r ON r.id = ril.report_id WHERE ril.inject_id = mi.id AND r.status IN ("accepted", "finalized"))';
 $latestIncidents = dashboardRows($pdo, 'SELECT mi.id, mi.title, mi.description, mi.location, mi.latitude, mi.longitude, mi.release_day, mi.image_path, mi.created_at FROM map_injects mi' . $liveInjectFilter . ' ORDER BY mi.release_day DESC, mi.created_at DESC');
 $dashboardMapIncidents = dashboardRows($pdo, 'SELECT mi.id, mi.title, mi.description, mi.location, mi.latitude, mi.longitude, mi.release_day, mi.image_path FROM map_injects mi' . $liveInjectFilter . ' ORDER BY mi.release_day DESC, mi.created_at DESC');
+$dashboardUnlocatedCount = count(array_filter($dashboardMapIncidents, static fn($inject) => !injectHasMapLocation($inject)));
 $dashboardMapPoints = array_values(array_map(static function ($inject) {
+    [$lat, $lng] = normalizeCoordinatePair($inject['latitude'] ?? null, $inject['longitude'] ?? null);
     return [
       'id' => (int)$inject['id'],
         'title' => $inject['title'],
@@ -283,8 +285,8 @@ $dashboardMapPoints = array_values(array_map(static function ($inject) {
         'location' => $inject['location'],
         'releaseDay' => (int)$inject['release_day'],
         'imageUrl' => !empty($inject['image_path']) ? appResourceUrl($inject['image_path']) : null,
-        'lat' => $inject['latitude'] === null ? null : (float)$inject['latitude'],
-        'lng' => $inject['longitude'] === null ? null : (float)$inject['longitude'],
+        'lat' => $lat,
+        'lng' => $lng,
     ];
 }, $dashboardMapIncidents));
 $latestEvents = dashboardRows($pdo, 'SELECT title, description, created_at FROM timeline_events ORDER BY created_at DESC LIMIT 20');
@@ -829,7 +831,7 @@ if (!isset($primaryActions[$viewRole])) {
           <a href="<?= htmlspecialchars(appUrl('public/map_live.php')) ?>">Open map</a>
         </div>
         <div id="dashboard-map" class="dashboard-map"></div>
-        <p class="form-note">Showing map incidents released through day <?= (int)$currentDay ?>.</p>
+        <p class="form-note">Showing map incidents released through day <?= (int)$currentDay ?>.<?php if ($dashboardUnlocatedCount > 0): ?> <a href="<?= htmlspecialchars(appUrl('public/map_live.php#unlocated-incidents')) ?>"><?= (int)$dashboardUnlocatedCount ?> active incident<?= $dashboardUnlocatedCount === 1 ? ' has' : 's have' ?> no map location — view list</a><?php endif; ?></p>
       </article>
 
       <article class="dashboard-panel panel-full">

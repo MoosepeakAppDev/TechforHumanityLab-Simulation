@@ -98,8 +98,7 @@ function applyScenarioPackage(PDO $pdo, array $package, bool $includeRoster, str
                 $row['title'],
                 $row['description'] ?? '',
                 $row['location'] ?? '',
-                is_numeric($row['latitude'] ?? null) ? (float)$row['latitude'] : null,
-                is_numeric($row['longitude'] ?? null) ? (float)$row['longitude'] : null,
+                ...normalizeCoordinatePair($row['latitude'] ?? null, $row['longitude'] ?? null),
                 safeStoredResourcePath($row['image_path'] ?? null),
                 max(1, min(5, (int)($row['release_day'] ?? 1))),
             ]);

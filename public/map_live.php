@@ -21,6 +21,7 @@ if (($user['role'] ?? '') === 'student' && $injects) {
     }
 }
 $injectPoints = array_values(array_map(static function ($inject) {
+    [$lat, $lng] = normalizeCoordinatePair($inject['latitude'] ?? null, $inject['longitude'] ?? null);
     return [
       'id' => (int)$inject['id'],
         'title' => $inject['title'],
@@ -28,10 +29,14 @@ $injectPoints = array_values(array_map(static function ($inject) {
         'location' => $inject['location'],
         'releaseDay' => (int)$inject['release_day'],
         'imageUrl' => !empty($inject['image_path']) ? appResourceUrl($inject['image_path']) : null,
-        'lat' => $inject['latitude'] === null ? null : (float)$inject['latitude'],
-        'lng' => $inject['longitude'] === null ? null : (float)$inject['longitude'],
+        'lat' => $lat,
+        'lng' => $lng,
     ];
 }, $injects));
+// Incidents without a usable location are listed explicitly, so every released
+// incident is visible either as a pin or in "Not on the map".
+$unlocatedInjects = array_values(array_filter($injects, static fn($inject) => !injectHasMapLocation($inject)));
+$canManageInjects = in_array($user['role'] ?? '', ['admin', 'red_team'], true);
 $canSubmitReport = true;
 ?>
 <!doctype html>
@@ -128,6 +133,24 @@ $canSubmitReport = true;
     <p class="form-note">Address-only incidents are geocoded when the map loads. Latitude and longitude are still the most reliable option for live play.</p>
     <div id="map"></div>
     <p class="map-intensity-legend"><i aria-hidden="true"></i> Incident area intensity increases with later scenario days; overlapping areas deepen.</p>
+    <p class="map-summary" role="status"><?= count($injects) ?> active incident<?= count($injects) === 1 ? '' : 's' ?> · <span data-on-map-count><?= count($injects) - count($unlocatedInjects) ?></span> on the map · <span data-unlocated-count><?= count($unlocatedInjects) ?></span> without a map location</p>
+    <section id="unlocated-incidents" class="card unlocated-incidents" aria-labelledby="unlocated-heading" <?= $unlocatedInjects ? '' : 'hidden' ?>>
+      <h2 id="unlocated-heading">Not on the map (<span data-unlocated-count><?= count($unlocatedInjects) ?></span>)</h2>
+      <p class="form-note">These incidents are active but have no usable map location. Address-only incidents are placed automatically when possible.</p>
+      <ul class="unlocated-list">
+        <?php foreach ($unlocatedInjects as $inject): ?>
+          <li data-inject-id="<?= (int)$inject['id'] ?>">
+            <strong><?= htmlspecialchars($inject['title']) ?></strong>
+            <span>Day <?= (int)$inject['release_day'] ?><?= trim((string)$inject['location']) !== '' ? ' · ' . htmlspecialchars($inject['location']) : '' ?></span>
+            <small><?= htmlspecialchars(injectMissingLocationReason($inject)) ?></small>
+            <span class="inline-actions">
+              <a href="<?= htmlspecialchars(appUrl('public/submit_report.php?inject_id=' . (int)$inject['id'])) ?>">Submit report</a>
+              <?php if ($canManageInjects): ?><a href="<?= htmlspecialchars(appUrl('public/post_inject.php')) ?>">Add location</a><?php endif; ?>
+            </span>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    </section>
     <div class="grid">
       <?php if (!$injects): ?><p class="empty-state">No map injects have been released for this simulation day.</p><?php endif; ?>
       <?php foreach ($injects as $inject): ?>
@@ -240,6 +263,18 @@ $canSubmitReport = true;
     loadIntensityOverlay();
 
     const bounds = [];
+    // An address-only incident placed by the geocoder leaves the "Not on the map" list.
+    const markPlaced = point => {
+      const item = document.querySelector(`#unlocated-incidents li[data-inject-id="${point.id}"]`);
+      if (!item) {
+        return;
+      }
+      item.remove();
+      const remaining = document.querySelectorAll('#unlocated-incidents li').length;
+      document.querySelectorAll('[data-unlocated-count]').forEach(node => { node.textContent = String(remaining); });
+      document.querySelectorAll('[data-on-map-count]').forEach(node => { node.textContent = String(points.length - remaining); });
+      document.getElementById('unlocated-incidents').hidden = remaining === 0;
+    };
     const geocodeCacheKey = location => `sim-geocode:${location.trim().toLowerCase()}`;
     const geocodeAddress = point => {
       const cached = localStorage.getItem(geocodeCacheKey(point.location));
@@ -248,6 +283,7 @@ $canSubmitReport = true;
           const coordinates = JSON.parse(cached);
           if (Number.isFinite(coordinates.lat) && Number.isFinite(coordinates.lng)) {
             bounds.push(addMarker(point, coordinates.lat, coordinates.lng));
+            markPlaced(point);
             return Promise.resolve();
           }
         } catch (error) {
@@ -264,6 +300,7 @@ $canSubmitReport = true;
           if (Number.isFinite(lat) && Number.isFinite(lng)) {
             localStorage.setItem(geocodeCacheKey(point.location), JSON.stringify({ lat, lng }));
             bounds.push(addMarker(point, lat, lng));
+            markPlaced(point);
           }
         }
       })
@@ -274,7 +311,7 @@ $canSubmitReport = true;
     points.forEach(point => {
       if (point.lat !== null && point.lng !== null) {
         bounds.push(addMarker(point, point.lat, point.lng));
-      } else {
+      } else if (point.location && point.location.trim() !== '') {
         geocodeQueue.push(point);
       }
     });

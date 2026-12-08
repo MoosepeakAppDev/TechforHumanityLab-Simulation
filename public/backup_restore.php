@@ -197,8 +197,7 @@ function restoreInjects(PDO $pdo, array $rows): int {
             $row['title'],
             $row['description'] ?? '',
             $row['location'] ?? ($row['address'] ?? ''),
-            is_numeric($row['latitude'] ?? null) ? (float)$row['latitude'] : null,
-            is_numeric($row['longitude'] ?? null) ? (float)$row['longitude'] : null,
+            ...normalizeCoordinatePair($row['latitude'] ?? null, $row['longitude'] ?? null),
             max(1, min(5, (int)($row['release_day'] ?? 1))),
             safeStoredResourcePath($row['image_path'] ?? null),
         ]);

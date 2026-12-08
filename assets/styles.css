@@ -2936,3 +2936,10 @@ body.theme-light .autosave-restored { background: #e9f8ec; border-color: #0b6b2b
   background: #7a1016; color: #fff; border: 2px solid #ffc9c9;
 }
 .session-banner a { color: #fff; font-weight: 700; }
+.map-summary { margin: -0.4rem 0 1rem; color: var(--muted); }
+body.theme-light .map-summary { color: #3d4f63; }
+.unlocated-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.unlocated-list li { display: grid; gap: 0.2rem; padding: 0.6rem 0.8rem; border-left: 4px solid #f3b24f; background: rgba(255,255,255,0.05); border-radius: 6px; }
+body.theme-light .unlocated-list li { background: #f4f7fb; border-left-color: #a76400; }
+.location-warning { color: #ffd591; margin: 0.35rem 0 0; }
+body.theme-light .location-warning { color: #8a4b00; }

@@ -50,16 +50,12 @@ function streamInjectCsv(PDO $pdo, string $download): void {
 }
 
 function validInjectCoordinates(string $latitude, string $longitude): bool {
-    if ($latitude === '' && $longitude === '') {
+    if (trim($latitude) === '' && trim($longitude) === '') {
         return true;
     }
 
-    return is_numeric($latitude) &&
-        is_numeric($longitude) &&
-        (float)$latitude >= -90 &&
-        (float)$latitude <= 90 &&
-        (float)$longitude >= -180 &&
-        (float)$longitude <= 180;
+    // Both or neither: half a coordinate leaves an incident off the map.
+    return normalizeCoordinatePair($latitude, $longitude)[0] !== null;
 }
 
     function geocodeInjectLocation(string $location): ?array {
@@ -158,11 +154,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
   } elseif ($action === 'geocode_missing') {
     try {
-      $missingStmt = $pdo->query('SELECT id, location FROM map_injects WHERE latitude IS NULL OR longitude IS NULL ORDER BY id ASC');
+      $missingStmt = $pdo->query('SELECT id, location, latitude, longitude FROM map_injects ORDER BY id ASC');
       $updateStmt = $pdo->prepare('UPDATE map_injects SET latitude = ?, longitude = ? WHERE id = ?');
       $resolved = 0;
       $unresolved = 0;
-      foreach ($missingStmt->fetchAll() as $missingInject) {
+      foreach (array_filter($missingStmt->fetchAll(), static fn($row) => !injectHasMapLocation($row)) as $missingInject) {
         $coordinates = geocodeInjectLocation((string)$missingInject['location']);
         if ($coordinates) {
           $updateStmt->execute([$coordinates['latitude'], $coordinates['longitude'], (int)$missingInject['id']]);
@@ -230,8 +226,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mediaId = (int)($_POST['media_id'] ?? 0);
         $clearImage = !empty($_POST['clear_image']);
         $validCoordinates = validInjectCoordinates($latitude, $longitude);
-        $latValue = $latitude !== '' && $validCoordinates ? (float)$latitude : null;
-        $lngValue = $longitude !== '' && $validCoordinates ? (float)$longitude : null;
+        $latValue = $validCoordinates ? normalizeCoordinatePair($latitude, $longitude)[0] : null;
+        $lngValue = $validCoordinates ? normalizeCoordinatePair($latitude, $longitude)[1] : null;
 
         if ($injectId <= 0 || $title === '' || $description === '' || $location === '' || !$validCoordinates) {
             $message = 'Please complete title, description, address/location, and provide either valid coordinates or leave both coordinate fields blank.';
@@ -334,8 +330,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     continue;
                 }
 
-                $latValue = $latitude === '' ? null : (float)$latitude;
-                $lngValue = $longitude === '' ? null : (float)$longitude;
+                $latValue = normalizeCoordinatePair($latitude, $longitude)[0];
+                $lngValue = normalizeCoordinatePair($latitude, $longitude)[1];
                 if ($latValue === null || $lngValue === null) {
                   $geocodeRequested = true;
                   [$latValue, $lngValue] = resolveInjectCoordinates($location, $latValue, $lngValue);
@@ -376,8 +372,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $addToTimeline = !empty($_POST['add_to_timeline']);
         $mediaId = (int)($_POST['media_id'] ?? 0);
         $validCoordinates = validInjectCoordinates($latitude, $longitude);
-        $latValue = $latitude !== '' && $validCoordinates ? (float)$latitude : null;
-        $lngValue = $longitude !== '' && $validCoordinates ? (float)$longitude : null;
+        $latValue = $validCoordinates ? normalizeCoordinatePair($latitude, $longitude)[0] : null;
+        $lngValue = $validCoordinates ? normalizeCoordinatePair($latitude, $longitude)[1] : null;
         $imagePath = null;
 
         if ($title !== '' && $description !== '' && $location !== '' && $validCoordinates) {
@@ -511,8 +507,11 @@ $mediaItems = $pdo->query('SELECT id, title, file_path FROM media_library ORDER 
                 <p><?= htmlspecialchars($inject['description']) ?></p>
                 <small>
                   Day <?= (int)$inject['release_day'] ?> · <?= htmlspecialchars($inject['location']) ?>
-                  <?= $inject['latitude'] !== null && $inject['longitude'] !== null ? ' · ' . htmlspecialchars($inject['latitude']) . ', ' . htmlspecialchars($inject['longitude']) : ' · address geocoded on map' ?>
+                  <?= injectHasMapLocation($inject) ? ' · ' . htmlspecialchars($inject['latitude']) . ', ' . htmlspecialchars($inject['longitude']) : '' ?>
                 </small>
+                <?php if (!injectHasMapLocation($inject)): ?>
+                  <p class="location-warning"><strong>Not placed on the map:</strong> <?= htmlspecialchars(injectMissingLocationReason($inject)) ?> Add latitude and longitude under Edit.</p>
+                <?php endif; ?>
               </div>
               <div class="manage-actions">
                 <form method="post">
