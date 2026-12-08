@@ -56,6 +56,10 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($title === '' || $body === '') {
         $message = 'Please provide both a title and a report body.';
         $messageClass = 'error';
+    } elseif (reportEditIsNoop($pdo, $report, $title, $body, $collaboratedRolesText, $nextStatus, $linkedNewsIds, $linkedInjectIds)) {
+        // Double click or resubmitting an unchanged form: nothing to do, and no
+        // second version, point, notification or alert.
+        $message = $nextStatus === 'submitted' ? 'This report is already submitted and has no new changes.' : 'Draft already saved.';
     } else {
         saveReportVersion($pdo, $reportId, $user);
         $updateStmt = $pdo->prepare("UPDATE reports SET title = ?, body = ?, collaborated_roles = ?, status = ?, updated_at = NOW() WHERE id = ?");
@@ -98,7 +102,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php else: ?>
       <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
       <?php if ($message): ?><p class="<?= htmlspecialchars($messageClass) ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
-      <form method="post" class="card">
+      <form method="post" class="card" data-submit-once>
         <?= csrfField() ?>
         <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
         <label>Title</label>

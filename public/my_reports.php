@@ -32,7 +32,7 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
     <?php renderTopNav($user, $pdo); ?>
   </header>
   <main class="container">
-    <?php if (($_GET['submitted'] ?? '') === '1'): ?><p class="success">Your report was submitted and is now available below for review.</p><?php endif; ?>
+    <?php if (($_GET['submitted'] ?? '') === '1' && ($_GET['duplicate'] ?? '') === '1'): ?><p class="success" role="status">This report was already submitted, so no duplicate was created. It is shown below.</p><?php elseif (($_GET['submitted'] ?? '') === '1'): ?><p class="success" role="status">Your report was submitted and is now available below for review.</p><?php endif; ?>
     <?php if (!$reports): ?><p class="empty-state">You have not submitted any reports yet.</p><?php endif; ?>
     <?php foreach ($reports as $report): ?>
       <article class="card" id="report-<?= (int)$report['id'] ?>">

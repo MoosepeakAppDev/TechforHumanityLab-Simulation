@@ -32,7 +32,7 @@ $testDb->exec("CREATE TABLE simulation_settings (setting_key TEXT PRIMARY KEY, s
     CREATE TABLE news_items (id INTEGER, headline TEXT, release_day INTEGER, source_date TEXT, published_at TEXT);
     CREATE TABLE map_injects (id INTEGER, title TEXT, location TEXT, release_day INTEGER, is_cleared INTEGER, created_at TEXT);
     CREATE TABLE chat_messages (user_id INTEGER, created_at TEXT);
-    CREATE TABLE reports (id INTEGER PRIMARY KEY, title TEXT, body TEXT, status TEXT, user_id INTEGER, submitted_by_name TEXT, collaborated_roles TEXT, submitter_role TEXT, submitter_position TEXT, submitter_sector TEXT, deadline_id INTEGER, deadline_label TEXT, report_day INTEGER, is_late INTEGER, platform_feedback TEXT, report_type TEXT);
+    CREATE TABLE reports (id INTEGER PRIMARY KEY, title TEXT, body TEXT, status TEXT, user_id INTEGER, submitted_by_name TEXT, collaborated_roles TEXT, submitter_role TEXT, submitter_position TEXT, submitter_sector TEXT, deadline_id INTEGER, deadline_label TEXT, report_day INTEGER, is_late INTEGER, platform_feedback TEXT, report_type TEXT, submission_token TEXT UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE report_news_links (report_id INTEGER, news_id INTEGER);
     CREATE TABLE report_inject_links (report_id INTEGER, inject_id INTEGER);");
 define('SIMULATION_POSITIONS', ['Coordinator']);

@@ -441,6 +441,13 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
     echo '</nav>';
     echo '</div>';
     echo '<script src="' . $themeScriptUrl . '"></script>';
+    $appConfig = [
+        'baseUrl' => appUrl(),
+        'csrfToken' => function_exists('csrfToken') ? csrfToken() : '',
+        'userId' => (int)($user['id'] ?? 0),
+    ];
+    echo '<script>window.SIM_APP_CONFIG = ' . json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ';</script>';
+    echo '<script src="' . htmlspecialchars(appUrl('assets/app.js') . '?v=' . (string)@filemtime(dirname(__DIR__) . '/assets/app.js')) . '"></script>';
     echo '<script>
 (() => {
     const universalSimulationBannerHtml = ' . json_encode($simulationBannerHtml) . ';

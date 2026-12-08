@@ -61,7 +61,19 @@ function migrationDropTable(PDO $pdo, string $table): void {
 }
 
 function appMigrations(): array {
-    return [];
+    return [
+        // Step 1.1: idempotent report submission.
+        '2026_12_07_01_report_submission_token' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'reports', 'submission_token', 'VARCHAR(64) NULL');
+                migrationAddIndex($pdo, 'reports', 'reports_submission_token_unique', 'UNIQUE INDEX reports_submission_token_unique (submission_token)');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropIndex($pdo, 'reports', 'reports_submission_token_unique');
+                migrationDropColumn($pdo, 'reports', 'submission_token');
+            },
+        ],
+    ];
 }
 
 function ensureMigrationsTable(PDO $pdo): void {

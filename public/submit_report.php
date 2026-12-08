@@ -42,6 +42,10 @@ if ($prefilledTitle === '' && $aarMode) {
 }
 
 $message = '';
+$duplicateWarning = null;
+$submissionToken = newSubmissionToken();
+$postedTitle = null;
+$postedBody = null;
 $lockMessage = ($user['role'] === 'student') ? simulationWriteLockMessage($pdo, $user, 'submit_report') : null;
 if ($aarMode && $user['role'] === 'student' && $currentDay !== 5) {
     http_response_code(403);
@@ -51,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken();
     $title = trim($_POST['title'] ?? '');
     $body = trim($_POST['body'] ?? '');
+    $postedTitle = $title;
+    $postedBody = $body;
     $collaboratedRoles = array_values(array_filter(array_map('trim', (array)($_POST['collaborated_roles'] ?? [])), static function ($role) use ($pdo) {
         return in_array($role, simulationPositions($pdo), true);
     }));
@@ -65,12 +71,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $linkedNewsIds = (array)($_POST['linked_news_ids'] ?? []);
     $linkedInjectIds = (array)($_POST['linked_inject_ids'] ?? []);
 
+    $submissionToken = validSubmissionToken($_POST['submission_token'] ?? '') ?? newSubmissionToken();
+    $reportType = $aarMode ? 'aar' : 'incident';
+    $existingByToken = reportBySubmissionToken($pdo, $submissionToken);
+    if ($existingByToken && (int)$existingByToken['user_id'] !== (int)$user['id']) {
+        // Tokens are random per form render; a foreign match means a forged or
+        // reused token. Never touch someone else's report.
+        $existingByToken = null;
+        $submissionToken = newSubmissionToken();
+    }
+
     if ($lockMessage !== null) {
         $message = $lockMessage;
-    } elseif ($title !== '' && $body !== '') {
-      $stmt = $pdo->prepare('INSERT INTO reports (title, body, status, user_id, submitted_by_name, collaborated_roles, submitter_role, submitter_position, submitter_sector, deadline_id, deadline_label, report_day, is_late, platform_feedback, report_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-      $stmt->execute([$title, $body, $status, $user['id'], $user['full_name'], $collaboratedRolesText, $submitterRole, $submitterPosition, $submitterSector, $deadline ? (int)$deadline['id'] : null, $deadlineLabel, $currentDay, $isLate, $platformFeedback ?: null, $aarMode ? 'aar' : 'incident']);
-        $reportId = (int)$pdo->lastInsertId();
+    } elseif ($title === '' || $body === '') {
+        $message = 'Please provide both a title and a report body.';
+    } elseif ($existingByToken && $existingByToken['status'] !== 'draft') {
+        // Same form posted twice (double click, network retry, back + resubmit).
+        header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$existingByToken['id'] . '#report-' . (int)$existingByToken['id']));
+        exit;
+    } elseif ($status === 'submitted' && !$existingByToken && ($identical = recentIdenticalReport($pdo, (int)$user['id'], $title, $body, $reportType))) {
+        header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$identical['id'] . '#report-' . (int)$identical['id']));
+        exit;
+    } elseif ($status === 'submitted' && !$aarMode && empty($_POST['confirm_duplicate']) && ($collaboratorReport = existingIncidentReportForUser($pdo, $user, $linkedInjectIds, (int)($existingByToken['id'] ?? 0)))) {
+        $duplicateWarning = $collaboratorReport;
+        $message = 'A report for this incident that you wrote or are tagged on has already been submitted. Open it to add your input, or confirm below that you want to file a separate report.';
+    } else {
+        $reportId = 0;
+        if ($existingByToken) {
+            // A draft saved from this same form: update it instead of inserting another row.
+            $reportId = (int)$existingByToken['id'];
+            saveReportVersion($pdo, $reportId, $user);
+            $stmt = $pdo->prepare('UPDATE reports SET title = ?, body = ?, status = ?, collaborated_roles = ?, deadline_id = ?, deadline_label = ?, report_day = ?, is_late = ?, platform_feedback = ?, updated_at = NOW() WHERE id = ? AND status = \'draft\'');
+            $stmt->execute([$title, $body, $status, $collaboratedRolesText, $deadline ? (int)$deadline['id'] : null, $deadlineLabel, $currentDay, $isLate, $platformFeedback ?: null, $reportId]);
+        } else {
+            try {
+                $stmt = $pdo->prepare('INSERT INTO reports (title, body, status, user_id, submitted_by_name, collaborated_roles, submitter_role, submitter_position, submitter_sector, deadline_id, deadline_label, report_day, is_late, platform_feedback, report_type, submission_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $stmt->execute([$title, $body, $status, $user['id'], $user['full_name'], $collaboratedRolesText, $submitterRole, $submitterPosition, $submitterSector, $deadline ? (int)$deadline['id'] : null, $deadlineLabel, $currentDay, $isLate, $platformFeedback ?: null, $reportType, $submissionToken]);
+                $reportId = (int)$pdo->lastInsertId();
+            } catch (PDOException $e) {
+                // Two simultaneous posts of the same form: the unique token index
+                // lets exactly one insert win; return that report to the other.
+                $winner = $e->getCode() === '23000' ? reportBySubmissionToken($pdo, $submissionToken) : null;
+                if (!$winner) {
+                    throw $e;
+                }
+                header('Location: ' . appUrl('public/my_reports.php?submitted=1&duplicate=1&report_id=' . (int)$winner['id'] . '#report-' . (int)$winner['id']));
+                exit;
+            }
+        }
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
         if ($status === 'submitted') {
             awardPoint($pdo, $user, 'report_submitted', $reportId);
@@ -83,8 +131,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             logActivity($pdo, 'report_drafted', 'Report draft saved: ' . $title, null, $user, 'public/my_reports.php');
             $message = 'Draft saved. You can submit it from My Reports when it is ready.';
         }
-    } else {
-        $message = 'Please provide both a title and a report body.';
     }
 }
 ?>
@@ -105,11 +151,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
     <?php if ($message && $message !== $lockMessage): ?><p class="<?= strpos($message, 'Report submitted successfully') === 0 || strpos($message, 'Draft saved') === 0 ? 'success' : 'error' ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
     <?php if (!$aarMode || !$lockMessage): ?>
-    <form method="post" class="card">
+    <?php if ($duplicateWarning): ?>
+      <section class="notice-panel" role="alert">
+        <h2>This incident already has a report</h2>
+        <p><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$duplicateWarning['id'])) ?>"><?= htmlspecialchars($duplicateWarning['title']) ?></a> by <?= htmlspecialchars((string)$duplicateWarning['submitted_by_name']) ?> (<?= htmlspecialchars(reportStatusLabel((string)$duplicateWarning['status'])) ?>).</p>
+        <p>To submit a separate report anyway, tick “Submit as a separate report” below and submit again. Your text is still in the form.</p>
+      </section>
+    <?php endif; ?>
+    <form method="post" class="card" data-submit-once>
       <?= csrfField() ?>
+      <input type="hidden" name="submission_token" value="<?= htmlspecialchars($submissionToken) ?>">
       <?php if ($aarMode): ?><input type="hidden" name="aar" value="1"><?php endif; ?>
       <label>Title</label>
-      <input type="text" name="title" value="<?= htmlspecialchars($prefilledTitle) ?>" required>
+      <input type="text" name="title" value="<?= htmlspecialchars($postedTitle ?? $prefilledTitle) ?>" required>
       <section class="report-guidance" aria-labelledby="report-guidance-title">
         <h2 id="report-guidance-title">What to include</h2>
         <?php if ($aarMode): ?>
@@ -125,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php if (!$aarMode): ?><p><strong>Actor responses:</strong> Explain how each relevant actor, agency, organization, or partner should respond, including responsibilities, coordination, resources, and communications.</p><?php endif; ?>
       </section>
       <label class="report-body-label">Report body</label>
-      <textarea name="body" rows="8" required></textarea>
+      <textarea name="body" rows="8" required><?= htmlspecialchars((string)$postedBody) ?></textarea>
       <?php if ($aarMode): ?>
         <input type="hidden" name="deadline_id" value="<?= (int)$selectedDeadlineId ?>">
         <p class="form-note">Due: <?= htmlspecialchars($selectedDeadline ? deadlineDisplayLabel($selectedDeadline) : 'Day 5') ?></p>
@@ -144,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <div class="checkbox-grid collaborator-grid">
         <?php foreach ($collaborationOptions as $position): ?>
           <label class="checkbox-row reset-option">
-            <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>">
+            <input type="checkbox" name="collaborated_roles[]" value="<?= htmlspecialchars($position) ?>" <?= in_array($position, $collaboratedRoles ?? [], true) ? 'checked' : '' ?>>
             <span><?= htmlspecialchars($position) ?></span>
           </label>
         <?php endforeach; ?>
@@ -158,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <?php if (!$evidenceOptions['news']): ?><p class="empty-state">No news articles have been released yet.</p><?php endif; ?>
           <?php foreach ($evidenceOptions['news'] as $item): ?>
             <label class="checkbox-row reset-option">
-              <input type="checkbox" name="linked_news_ids[]" value="<?= (int)$item['id'] ?>">
+              <input type="checkbox" name="linked_news_ids[]" value="<?= (int)$item['id'] ?>" <?= in_array((string)$item['id'], array_map('strval', $linkedNewsIds ?? []), true) ? 'checked' : '' ?>>
               <span>Day <?= (int)$item['release_day'] ?> · <?= htmlspecialchars($item['headline']) ?><?= !empty($item['source_date']) ? ' · ' . htmlspecialchars($item['source_date']) : '' ?></span>
             </label>
           <?php endforeach; ?>
@@ -168,12 +222,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <?php if (!$evidenceOptions['injects']): ?><p class="empty-state">No map incidents have been released yet.</p><?php endif; ?>
           <?php foreach ($evidenceOptions['injects'] as $item): ?>
             <label class="checkbox-row reset-option">
-              <input type="checkbox" name="linked_inject_ids[]" value="<?= (int)$item['id'] ?>" <?= $selectedInjectId === (int)$item['id'] ? 'checked' : '' ?> >
+              <input type="checkbox" name="linked_inject_ids[]" value="<?= (int)$item['id'] ?>" <?= $selectedInjectId === (int)$item['id'] || in_array((string)$item['id'], array_map('strval', $linkedInjectIds ?? []), true) ? 'checked' : '' ?>>
               <span>Day <?= (int)$item['release_day'] ?> · <?= htmlspecialchars($item['title']) ?> · <?= htmlspecialchars($item['location']) ?></span>
             </label>
           <?php endforeach; ?>
         </section>
       </div>
+      <?php if ($duplicateWarning): ?>
+        <label class="checkbox-row"><input type="checkbox" name="confirm_duplicate" value="1"> Submit as a separate report</label>
+      <?php endif; ?>
       <div class="inline-actions">
         <button type="submit" name="save_mode" value="submit" <?= $lockMessage ? 'disabled' : '' ?>>Submit Report</button>
         <button type="submit" name="save_mode" value="draft" <?= $lockMessage ? 'disabled' : '' ?>>Save Draft</button>

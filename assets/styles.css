@@ -2902,3 +2902,16 @@ body.theme-light button.danger-button {
     height: 240px;
   }
 }
+
+/* ===== Student feedback round 1 additions ===== */
+.notice-panel {
+  margin: 0 0 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 2px solid #f3b24f;
+  border-radius: 10px;
+  background: rgba(243, 178, 79, 0.12);
+  color: var(--text);
+}
+.notice-panel h2 { margin-top: 0; font-size: 1.1rem; }
+body.theme-light .notice-panel { color: #102033; background: #fff6e5; border-color: #a76400; }
+form[aria-busy="true"] { cursor: progress; }
