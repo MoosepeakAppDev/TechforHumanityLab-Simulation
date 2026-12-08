@@ -579,7 +579,7 @@ if (!isset($primaryActions[$viewRole])) {
             <?php foreach ($myReports as $report): ?>
               <div class="feed-item">
                 <strong><?= htmlspecialchars($report['title']) ?></strong>
-                <p><?= htmlspecialchars(dashboardExcerpt($report['body'])) ?></p>
+                <p><?= htmlspecialchars(dashboardExcerpt(plainReportText($report['body']))) ?></p>
                 <small>
                   <span class="status-badge status-<?= htmlspecialchars($report['status']) ?>"><?= htmlspecialchars(reportStatusLabel($report['status'])) ?></span>
                   · <?= (int)$report['feedback_count'] ?> feedback item<?= (int)$report['feedback_count'] === 1 ? '' : 's' ?>
@@ -632,7 +632,7 @@ if (!isset($primaryActions[$viewRole])) {
             <?php foreach ($reviewQueue as $report): ?>
               <div class="feed-item">
                 <strong><?= htmlspecialchars($report['title']) ?></strong>
-                <p><?= htmlspecialchars(dashboardExcerpt($report['body'])) ?></p>
+                <p><?= htmlspecialchars(dashboardExcerpt(plainReportText($report['body']))) ?></p>
                 <small>
                   <span class="status-badge status-<?= htmlspecialchars($report['status']) ?>"><?= htmlspecialchars(reportStatusLabel($report['status'])) ?></span>
                   <?= !empty($report['submitter_name']) ? ' · ' . htmlspecialchars($report['submitter_name']) : '' ?>
@@ -891,7 +891,7 @@ if (!isset($primaryActions[$viewRole])) {
           <?php foreach ($latestReports as $report): ?>
             <div class="feed-item">
               <strong><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$report['id'])) ?>"><?= htmlspecialchars($report['title']) ?></a></strong>
-              <p><?= htmlspecialchars(dashboardExcerpt($report['body'])) ?></p>
+              <p><?= htmlspecialchars(dashboardExcerpt(plainReportText($report['body']))) ?></p>
               <small><?= htmlspecialchars(reportStatusLabel($report['status'])) ?><?= !empty($report['submitter_name']) ? ' · ' . htmlspecialchars($report['submitter_name']) : '' ?><?= !empty($report['submitter_sector']) ? ' · ' . htmlspecialchars($report['submitter_sector']) : '' ?></small>
               <?php if (!empty($report['collaborated_roles'])): ?><small>Collaborated with: <?= htmlspecialchars(dashboardExcerpt($report['collaborated_roles'], 90)) ?></small><?php endif; ?>
             </div>

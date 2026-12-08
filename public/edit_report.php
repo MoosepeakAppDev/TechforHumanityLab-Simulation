@@ -137,8 +137,11 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php else: ?>
       <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
       <?php if ($message): ?><p class="<?= htmlspecialchars($messageClass) ?>"><?= htmlspecialchars($message) ?></p><?php endif; ?>
-      <div class="report-workspace<?= $panelInject ? ' has-panel' : '' ?>">
-      <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
+      <div class="report-workspace">
+      <div class="report-side">
+        <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
+        <?= savedNotesPanelHtml($pdo, $user, 'report-body') ?>
+      </div>
       <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, 'report:edit:' . (int)$report['id']) ?>>
         <?= csrfField() ?>
         <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
@@ -153,7 +156,8 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
           <ul><?php foreach (afterActionReportQuestions() as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?></ul>
         <?php endif; ?>
         <label>Report body</label>
-        <textarea name="body" rows="8" required><?= htmlspecialchars($formBody) ?></textarea>
+        <textarea id="report-body" name="body" rows="12" required data-format-toolbar aria-describedby="format-help"><?= htmlspecialchars($formBody) ?></textarea>
+        <p id="format-help" class="form-note">Formatting: **bold**, _italic_, “## ” heading, “- ” bullet, “1. ” numbered item. Shortcuts: Ctrl/⌘+B, Ctrl/⌘+I.</p>
         <label>Collaborating roles</label>
         <p class="form-note">Select any simulation roles you worked with while preparing this report.</p>
         <div class="checkbox-grid collaborator-grid">

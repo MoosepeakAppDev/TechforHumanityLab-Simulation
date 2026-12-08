@@ -177,3 +177,67 @@ function activeReportEditors(PDO $pdo, int $reportId, int $excludeUserId): array
     $stmt->execute([$reportId, $excludeUserId]);
     return $stmt->fetchAll();
 }
+
+/**
+ * Renders report text with a small, safe formatting subset:
+ *   **bold**, _italic_, "## " headings, "- " bullets, "1. " numbered lists,
+ *   blank lines between paragraphs.
+ * Everything is HTML-escaped first, so no markup from the text can run.
+ * Plain text (older reports) renders exactly as before, with line breaks.
+ */
+function renderReportText(?string $text): string {
+    $text = str_replace(["\r\n", "\r"], "\n", (string)$text);
+    $inline = static function (string $line): string {
+        $line = htmlspecialchars($line, ENT_QUOTES, 'UTF-8');
+        $line = preg_replace('/\*\*(?=\S)(.+?)(?<=\S)\*\*/u', '<strong>$1</strong>', $line);
+        return preg_replace('/(?<![\w*])_(?=\S)(.+?)(?<=\S)_(?![\w*])/u', '<em>$1</em>', $line);
+    };
+    $html = '';
+    $paragraph = [];
+    $list = null;
+    $flushParagraph = static function () use (&$paragraph, &$html, $inline): void {
+        if ($paragraph) {
+            $html .= '<p>' . implode('<br>', array_map($inline, $paragraph)) . '</p>';
+            $paragraph = [];
+        }
+    };
+    $closeList = static function () use (&$list, &$html): void {
+        if ($list !== null) {
+            $html .= '</' . $list . '>';
+            $list = null;
+        }
+    };
+    foreach (explode("\n", $text) as $line) {
+        if (preg_match('/^\s*#{2,3}\s+(.+)$/u', $line, $m)) {
+            $flushParagraph();
+            $closeList();
+            $html .= '<h4>' . $inline(trim($m[1])) . '</h4>';
+        } elseif (preg_match('/^\s*[-*•]\s+(.+)$/u', $line, $m) || preg_match('/^\s*\d+[.)]\s+(.+)$/u', $line, $n)) {
+            $flushParagraph();
+            $type = isset($m[1]) ? 'ul' : 'ol';
+            if ($list !== $type) {
+                $closeList();
+                $html .= '<' . $type . '>';
+                $list = $type;
+            }
+            $html .= '<li>' . $inline(trim($m[1] ?? $n[1])) . '</li>';
+            $m = $n = [];
+        } elseif (trim($line) === '') {
+            $flushParagraph();
+            $closeList();
+        } else {
+            $closeList();
+            $paragraph[] = $line;
+        }
+    }
+    $flushParagraph();
+    $closeList();
+    return '<div class="report-text">' . $html . '</div>';
+}
+
+/** Report text with formatting markers removed (for short excerpts). */
+function plainReportText(?string $text): string {
+    $text = preg_replace('/^\s*#{2,3}\s+/mu', '', (string)$text);
+    $text = preg_replace('/^\s*([-*•]|\d+[.)])\s+/mu', '• ', $text);
+    return str_replace(['**'], '', preg_replace('/(?<![\w*])_(?=\S)(.+?)(?<=\S)_(?![\w*])/u', '$1', $text));
+}

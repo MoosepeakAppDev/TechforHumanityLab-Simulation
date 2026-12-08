@@ -242,7 +242,7 @@ $templates = [
             <span class="status-badge status-<?= htmlspecialchars($report['status']) ?>"><?= htmlspecialchars(reportStatusLabel((string)$report['status'])) ?></span>
             <small>Day <?= $report['report_day'] ? (int)$report['report_day'] : 'N/A' ?> · <?= htmlspecialchars($report['submitter_sector'] ?: 'No sector') ?></small>
           </div>
-          <p><?= htmlspecialchars(queueExcerpt((string)$report['body'])) ?></p>
+          <p><?= htmlspecialchars(queueExcerpt(plainReportText((string)$report['body']))) ?></p>
           <small>Submitted by <?= htmlspecialchars($report['submitter_name'] ?: 'Unknown') ?><?= !empty($report['assigned_reviewer_name']) ? ' · assigned to ' . htmlspecialchars($report['assigned_reviewer_name']) : ' · unassigned' ?></small>
           <?= reportEvidenceHtml($pdo, (int)$report['id']) ?>
           <?= reportLifecycleHtml((string)$report['status']) ?>

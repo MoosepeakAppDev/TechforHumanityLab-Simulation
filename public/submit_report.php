@@ -192,8 +192,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         <p>To submit a separate report anyway, tick “Submit as a separate report” below and submit again. Your text is still in the form.</p>
       </section>
     <?php endif; ?>
-    <div class="report-workspace<?= $panelInject ? ' has-panel' : '' ?>">
-    <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
+    <div class="report-workspace">
+    <div class="report-side">
+      <?= $panelInject ? incidentPanelHtml($pdo, $panelInject) : '' ?>
+      <?= savedNotesPanelHtml($pdo, $user, 'report-body') ?>
+    </div>
     <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, $autosaveKey) ?>>
       <?= csrfField() ?>
       <input type="hidden" name="submission_token" value="<?= htmlspecialchars($submissionToken) ?>">
@@ -216,7 +219,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         <?php if (!$aarMode): ?><p><strong>Actor responses:</strong> Explain how each relevant actor, agency, organization, or partner should respond, including responsibilities, coordination, resources, and communications.</p><?php endif; ?>
       </section>
       <label class="report-body-label">Report body</label>
-      <textarea name="body" rows="8" required><?= htmlspecialchars((string)$postedBody) ?></textarea>
+      <textarea id="report-body" name="body" rows="12" required data-format-toolbar aria-describedby="format-help"><?= htmlspecialchars((string)$postedBody) ?></textarea>
+      <p id="format-help" class="form-note">Formatting: **bold**, _italic_, “## ” heading, “- ” bullet, “1. ” numbered item. Shortcuts: Ctrl/⌘+B, Ctrl/⌘+I.</p>
       <?php if ($aarMode): ?>
         <input type="hidden" name="deadline_id" value="<?= (int)$selectedDeadlineId ?>">
         <p class="form-note">Due: <?= htmlspecialchars($selectedDeadline ? deadlineDisplayLabel($selectedDeadline) : 'Day 5') ?></p>

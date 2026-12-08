@@ -68,7 +68,7 @@ $rubricAvgStmt = $pdo->prepare('SELECT AVG((accuracy + timeliness + collaboratio
     <?php foreach ($reports as $report): ?>
       <article class="card">
         <h3><?= htmlspecialchars($report['title']) ?></h3>
-        <p><?= htmlspecialchars($report['body']) ?></p>
+        <?= renderReportText($report['body']) ?>
         <?php if (!empty($report['submitter_name'])): ?><p><strong>Submitted by:</strong> <?= htmlspecialchars($report['submitter_name']) ?></p><?php endif; ?>
         <?php if (!empty($report['submitter_role']) || !empty($report['submitter_position']) || !empty($report['submitter_sector'])): ?>
           <p><strong>Submitter context:</strong>

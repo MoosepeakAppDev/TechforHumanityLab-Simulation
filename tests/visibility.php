@@ -70,7 +70,7 @@ check($adminBrowser->status === 200, 'Instructors can preview unreleased inciden
 
 // --- Sticky incident panel while writing.
 $a->get('public/submit_report.php?inject_id=' . $bridge);
-check($a->contains('class="report-workspace has-panel"') && $a->contains('class="incident-panel"'), 'Report editor shows the incident panel');
+check($a->contains('class="report-side"') && $a->contains('class="incident-panel"'), 'Report editor shows the incident panel');
 check($a->contains('Bridge fire description') && $a->contains('data-required-position="EMS"'), 'Panel keeps the summary and required collaborators visible');
 $a->get('public/edit_report.php?id=' . $reportId);
 check($a->contains('class="incident-panel"'), 'Panel also appears when editing a linked report');

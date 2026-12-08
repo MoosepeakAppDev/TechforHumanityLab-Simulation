@@ -68,7 +68,7 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
           <?php endif; ?>
         </p>
         <?= reportLifecycleHtml((string)$report['status']) ?>
-        <p><?= htmlspecialchars(mb_strimwidth((string)$report['body'], 0, 400, '…')) ?></p>
+        <p><?= htmlspecialchars(mb_strimwidth(plainReportText((string)$report['body']), 0, 400, '…')) ?></p>
         <small><?= $report['status'] === 'draft' ? 'Created' : 'Submitted' ?> <?= htmlspecialchars($report['created_at']) ?></small><br>
         <?php if (!empty($report['deadline_label']) || !empty($report['report_day'])): ?>
           <small>

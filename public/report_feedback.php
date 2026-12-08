@@ -147,7 +147,7 @@ $versionItems = $stmt->fetchAll();
     <?php if ($report): ?>
       <article class="card">
         <h3><?= htmlspecialchars($report['title']) ?></h3>
-        <p><?= htmlspecialchars($report['body']) ?></p>
+        <?= renderReportText($report['body']) ?>
         <?php if (!empty($report['submitter_role']) || !empty($report['submitter_position']) || !empty($report['submitter_sector'])): ?>
           <p><strong>Submitter context:</strong>
             <?= !empty($report['submitter_role']) ? htmlspecialchars($report['submitter_role']) : 'Role not logged' ?>
@@ -257,7 +257,7 @@ $versionItems = $stmt->fetchAll();
             <?php foreach ($versionItems as $version): ?>
               <div>
                 <strong>Version <?= (int)$version['version_number'] ?> · <?= htmlspecialchars($version['title']) ?></strong>
-                <p><?= htmlspecialchars($version['body']) ?></p>
+                <?= renderReportText($version['body']) ?>
                 <?php if (!empty($version['collaborated_roles'])): ?><small>Collaborated with: <?= htmlspecialchars($version['collaborated_roles']) ?></small><br><?php endif; ?>
                 <small><?= htmlspecialchars(reportStatusLabel($version['status'])) ?> · Saved <?= htmlspecialchars($version['created_at']) ?><?= !empty($version['edited_by_name']) ? ' by ' . htmlspecialchars($version['edited_by_name']) : '' ?></small>
               </div>

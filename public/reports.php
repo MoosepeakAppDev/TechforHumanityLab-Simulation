@@ -62,7 +62,7 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
     <?php foreach ($reports as $report): ?>
       <article class="card" id="report-<?= (int)$report['id'] ?>">
         <h3><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$report['id'])) ?>"><?= htmlspecialchars($report['title']) ?></a></h3>
-        <p><?= htmlspecialchars($report['body']) ?></p>
+        <?= renderReportText($report['body']) ?>
         <?php if (!empty($report['submitter_name'])): ?><small>Submitted by: <?= htmlspecialchars($report['submitter_name']) ?></small><br><?php endif; ?>
         <?php if (!empty($report['submitter_role']) || !empty($report['submitter_position']) || !empty($report['submitter_sector'])): ?>
           <small>

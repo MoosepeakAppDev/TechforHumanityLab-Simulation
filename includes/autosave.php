@@ -61,3 +61,17 @@ function autosaveFormAttributes(PDO $pdo, array $user, string $key): string {
 function autosaveStatusHtml(): string {
     return '<p class="autosave-status" data-autosave-status role="status" aria-live="polite"></p>';
 }
+
+/** Private, autosaved notes for in-person work, shown beside the report editor. */
+function savedNotesPanelHtml(PDO $pdo, array $user, string $targetTextareaId): string {
+    $draft = autosaveDraft($pdo, (int)$user['id'], 'notes');
+    $notes = (string)($draft['fields']['notes'] ?? '');
+    return '<details class="card saved-notes"' . ($notes !== '' ? ' open' : '') . '>'
+        . '<summary>My saved notes <span class="form-note">(private · saved automatically)</span></summary>'
+        . '<form class="saved-notes-form" data-autosave="notes" onsubmit="return false">'
+        . '<label for="saved-notes">Jot down what you agree in person; it is kept between sessions and only you can see it.</label>'
+        . '<textarea id="saved-notes" name="notes" rows="6">' . htmlspecialchars($notes, ENT_QUOTES, 'UTF-8') . '</textarea>'
+        . '<p class="autosave-status" data-autosave-status role="status" aria-live="polite"></p>'
+        . '<button type="button" data-insert-notes="' . htmlspecialchars($targetTextareaId, ENT_QUOTES, 'UTF-8') . '">Insert notes into report</button>'
+        . '</form></details>';
+}

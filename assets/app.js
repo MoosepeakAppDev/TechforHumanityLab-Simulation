@@ -546,7 +546,7 @@
     window.addEventListener('resize', setOffset);
 
     const panel = document.querySelector('.incident-panel');
-    const form = panel && panel.parentElement.querySelector('form');
+    const form = panel && panel.closest('.report-workspace') ? panel.closest('.report-workspace').querySelector('form[data-submit-once]') : null;
     if (panel && form) {
       const refresh = () => {
         panel.querySelectorAll('[data-required-position]').forEach((item) => {
@@ -682,6 +682,74 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { beat(); } });
     window.addEventListener('pagehide', () => {
       App.api('POST', 'public/api/report_presence.php', { report_id: reportId, leave: 1 }, { keepalive: true }).catch(() => {});
+    });
+  });
+
+  /* ---------- Report formatting toolbar + saved notes ---------- */
+  const replaceSelection = (textarea, transform) => {
+    const { selectionStart: start, selectionEnd: end, value } = textarea;
+    const result = transform(value.slice(start, end), value, start, end);
+    textarea.setRangeText(result.text, result.start ?? start, result.end ?? end, 'end');
+    if (result.select) {
+      textarea.setSelectionRange(result.select[0], result.select[1]);
+    }
+    textarea.focus();
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const wrap = (textarea, marker, placeholder) => replaceSelection(textarea, (selected, value, start) => {
+    const inner = selected || placeholder;
+    return { text: marker + inner + marker, select: [start + marker.length, start + marker.length + inner.length] };
+  });
+  const prefixLines = (textarea, makePrefix) => replaceSelection(textarea, (selected, value, start, end) => {
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const lineEndIndex = value.indexOf('\n', end);
+    const lineEnd = lineEndIndex === -1 ? value.length : lineEndIndex;
+    const lines = value.slice(lineStart, lineEnd).split('\n');
+    const text = lines.map((line, index) => makePrefix(index) + line.replace(/^\s*([-*•]|\d+[.)]|#{2,3})\s+/, '')).join('\n');
+    return { text, start: lineStart, end: lineEnd };
+  });
+  const initToolbar = (textarea) => {
+    if (!textarea.id) { textarea.id = 'format-' + Math.random().toString(36).slice(2); }
+    const bar = document.createElement('div');
+    bar.className = 'format-toolbar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'Text formatting');
+    bar.setAttribute('aria-controls', textarea.id);
+    const buttons = [
+      ['B', 'Bold (Ctrl or Command + B)', () => wrap(textarea, '**', 'bold text'), 'format-bold'],
+      ['I', 'Italic (Ctrl or Command + I)', () => wrap(textarea, '_', 'italic text'), 'format-italic'],
+      ['H', 'Heading', () => prefixLines(textarea, () => '## ')],
+      ['• List', 'Bulleted list', () => prefixLines(textarea, () => '- ')],
+      ['1. List', 'Numbered list', () => prefixLines(textarea, (index) => (index + 1) + '. ')],
+    ];
+    buttons.forEach(([label, name, action, className]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-label', name);
+      button.title = name;
+      if (className) { button.classList.add(className); }
+      button.addEventListener('click', action);
+      bar.appendChild(button);
+    });
+    textarea.parentNode.insertBefore(bar, textarea);
+    textarea.addEventListener('keydown', (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) { return; }
+      const key = event.key.toLowerCase();
+      if (key === 'b') { event.preventDefault(); wrap(textarea, '**', 'bold text'); }
+      if (key === 'i') { event.preventDefault(); wrap(textarea, '_', 'italic text'); }
+    });
+  };
+  onReady(() => {
+    document.querySelectorAll('textarea[data-format-toolbar]').forEach(initToolbar);
+    document.querySelectorAll('[data-insert-notes]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const notes = document.getElementById('saved-notes');
+        const target = document.getElementById(button.dataset.insertNotes);
+        if (!notes || !target || !notes.value.trim()) { return; }
+        replaceSelection(target, () => ({ text: (target.value && !target.value.endsWith('\n') ? '\n\n' : '') + notes.value.trim() + '\n' }));
+        App.showToast && App.showToast('Notes inserted into the report', '', '');
+      });
     });
   });
 

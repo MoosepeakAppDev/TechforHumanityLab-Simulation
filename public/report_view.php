@@ -56,7 +56,7 @@ $isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (e
           <span class="status-badge status-<?= htmlspecialchars($report['status']) ?>"><?= htmlspecialchars(reportStatusLabel($report['status'])) ?></span>
         </div>
         <?= reportLifecycleHtml((string)$report['status']) ?>
-        <p class="report-detail-body"><?= nl2br(htmlspecialchars($report['body'])) ?></p>
+        <div class="report-detail-body"><?= renderReportText($report['body']) ?></div>
         <div class="report-detail-meta">
           <small>Submitted by <?= htmlspecialchars($report['submitter_name'] ?: 'Unknown') ?></small>
           <?php if (!empty($report['submitter_position'])): ?><small>Position: <?= htmlspecialchars($report['submitter_position']) ?></small><?php endif; ?>

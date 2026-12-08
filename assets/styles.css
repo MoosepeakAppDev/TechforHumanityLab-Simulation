@@ -3048,13 +3048,16 @@ body.theme-light .person-chip { background: #e7eef7; }
 .role-directory-group .panel-heading h2 { margin-right: auto; }
 .presence { display: block; }
 
-/* Report editor with the incident kept in view */
-.report-workspace.has-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
-.report-workspace.has-panel > form { grid-column: 1; grid-row: 1; margin: 0; }
-.incident-panel {
-  grid-column: 2; grid-row: 1;
+/* Report editor with the incident and saved notes kept in view */
+.report-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
+.report-workspace > form { grid-column: 1; grid-row: 1; margin: 0; }
+.report-side {
+  grid-column: 2; grid-row: 1; display: grid; gap: 0.75rem;
   position: sticky; top: calc(var(--topbar-height, 96px) + 0.75rem);
   max-height: calc(100vh - var(--topbar-height, 96px) - 1.5rem); overflow-y: auto;
+}
+.report-side > .card { margin: 0; }
+.incident-panel {
   padding: 1rem; border-radius: 14px; background: rgba(15, 39, 68, 0.92); border: 1px solid rgba(243, 178, 79, 0.55);
 }
 .incident-panel h2 { margin: 0.2rem 0; font-size: 1.15rem; }
@@ -3069,9 +3072,9 @@ body.theme-light .incident-panel { background: #ffffff; color: #102033; border-c
 body.theme-light .required-roles li.is-tagged .tag-state { color: #0b6b2b; }
 .incident-sources { margin: 0.5rem 0; }
 @media (max-width: 900px) {
-  .report-workspace.has-panel { grid-template-columns: 1fr; }
-  .incident-panel { grid-column: 1; grid-row: 1; position: static; max-height: none; }
-  .report-workspace.has-panel > form { grid-row: 2; }
+  .report-workspace { grid-template-columns: 1fr; }
+  .report-side { grid-column: 1; grid-row: 1; position: static; max-height: none; }
+  .report-workspace > form { grid-row: 2; }
 }
 /* overflow-x:hidden on html/body made them scroll containers, which silently
    disabled every position:sticky element (the header and the incident panel).
@@ -3092,3 +3095,14 @@ body.theme-light .editing-presence { background: #fff6e5; color: #102033; border
 body.theme-light .points-table th, body.theme-light .points-table td { border-bottom-color: rgba(15,42,68,0.15); }
 .coordination-fieldset { border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 0.75rem 1rem; margin: 1rem 0; }
 body.theme-light .coordination-fieldset { border-color: rgba(15,42,68,0.2); }
+
+/* Report text formatting */
+.format-toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0; }
+.format-toolbar button { width: auto; min-height: 36px; min-width: 40px; padding: 0.3rem 0.65rem; margin: 0; font-size: 0.9rem; }
+.format-toolbar .format-bold { font-weight: 900; }
+.format-toolbar .format-italic { font-style: italic; }
+.report-text h4 { margin: 0.9rem 0 0.35rem; font-size: 1.05rem; }
+.report-text ul, .report-text ol { margin: 0.4rem 0 0.6rem 1.4rem; padding: 0; }
+.report-text p { margin: 0.45rem 0; }
+.saved-notes summary { cursor: pointer; font-weight: 700; }
+.saved-notes textarea { width: 100%; }
