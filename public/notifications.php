@@ -24,7 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$stmt = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY is_read ASC, created_at DESC LIMIT 100');
+$totalStmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ?');
+$totalStmt->execute([$user['id']]);
+[$notificationPage, $notificationPageCount, $notificationOffset] = paginate((int)$totalStmt->fetchColumn(), 25, $_GET['page'] ?? 1);
+$stmt = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY is_read ASC, created_at DESC, id DESC LIMIT 25 OFFSET ' . (int)$notificationOffset);
 $stmt->execute([$user['id']]);
 $notifications = $stmt->fetchAll();
 
@@ -81,6 +84,7 @@ $unreadCount = (int)$stmt->fetchColumn();
         </article>
       <?php endforeach; ?>
     </section>
+    <?= pagerHtml('public/notifications.php', $notificationPage, $notificationPageCount, 'Notification pages') ?>
   </main>
 </body>
 </html>

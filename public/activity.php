@@ -9,7 +9,9 @@ $pdo = getDb();
 $auth = new Auth($pdo);
 $user = $auth->requireLogin();
 
-$stmt = $pdo->query('SELECT * FROM activity_events ORDER BY created_at DESC LIMIT 100');
+$activityTotal = (int)$pdo->query('SELECT COUNT(*) FROM activity_events')->fetchColumn();
+[$activityPage, $activityPageCount, $activityOffset] = paginate($activityTotal, 30, $_GET['page'] ?? 1);
+$stmt = $pdo->query('SELECT * FROM activity_events ORDER BY created_at DESC, id DESC LIMIT 30 OFFSET ' . (int)$activityOffset);
 $events = $stmt->fetchAll();
 ?>
 <!doctype html>
@@ -49,6 +51,7 @@ $events = $stmt->fetchAll();
         <?php endforeach; ?>
       </div>
     </section>
+    <?= pagerHtml('public/activity.php', $activityPage, $activityPageCount, 'Activity pages') ?>
   </main>
 </body>
 </html>

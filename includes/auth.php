@@ -209,7 +209,13 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
     if ($pdo instanceof PDO && !empty($user['id'])) {
         if (in_array($role, ['admin', 'red_team'], true)) {
             try {
-                generateInstructorAlerts($pdo);
+                // The scan runs several correlated queries; on every page view of
+                // every instructor/red team tab it added up. Once a minute is plenty.
+                $lastScan = (int)getSimulationSetting($pdo, 'instructor_alerts_scanned_at', '0');
+                if (time() - $lastScan >= 60) {
+                    setSimulationSetting($pdo, 'instructor_alerts_scanned_at', (string)time());
+                    generateInstructorAlerts($pdo);
+                }
                 $alertStmt = $pdo->query('SELECT COUNT(*) FROM instructor_alerts WHERE is_resolved = 0');
                 $alertCount = (int)$alertStmt->fetchColumn();
                 if ($alertCount > 0) {

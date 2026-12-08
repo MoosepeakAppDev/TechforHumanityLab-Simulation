@@ -4,6 +4,8 @@ require_once __DIR__ . '/migrations.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/autosave.php';
 require_once __DIR__ . '/incidents.php';
+require_once __DIR__ . '/chat.php';
+require_once __DIR__ . '/ui.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {

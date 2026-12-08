@@ -37,6 +37,11 @@ $injectPoints = array_values(array_map(static function ($inject) {
 // incident is visible either as a pin or in "Not on the map".
 $unlocatedInjects = array_values(array_filter($injects, static fn($inject) => !injectHasMapLocation($inject)));
 $canManageInjects = in_array($user['role'] ?? '', ['admin', 'red_team'], true);
+// All incidents stay on the map; the card list below it is paginated.
+$cardsPerPage = 12;
+$cardPageCount = max(1, (int)ceil(count($injects) / $cardsPerPage));
+$cardPage = max(1, min($cardPageCount, (int)($_GET['page'] ?? 1)));
+$cardInjects = array_slice($injects, ($cardPage - 1) * $cardsPerPage, $cardsPerPage);
 $canSubmitReport = true;
 ?>
 <!doctype html>
@@ -151,24 +156,33 @@ $canSubmitReport = true;
         <?php endforeach; ?>
       </ul>
     </section>
-    <div class="grid">
+    <h2 id="incident-cards">Active incidents</h2>
+    <div class="grid incident-card-grid">
       <?php if (!$injects): ?><p class="empty-state">No map injects have been released for this simulation day.</p><?php endif; ?>
-      <?php foreach ($injects as $inject): ?>
+      <?php foreach ($cardInjects as $inject): ?>
         <article class="card">
           <h3><?= htmlspecialchars($inject['title']) ?></h3>
           <p><?= htmlspecialchars($inject['description']) ?></p>
           <small>Day <?= (int)$inject['release_day'] ?> · <?= htmlspecialchars($inject['location']) ?></small>
           <p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/submit_report.php?inject_id=' . (int)$inject['id'])) ?>">Submit report for this incident</a></p>
           <?php if (!empty($inject['image_path'])): ?>
-            <img class="inject-image" src="<?= htmlspecialchars(appResourceUrl($inject['image_path'])) ?>" alt="<?= htmlspecialchars($inject['title']) ?>">
+            <img class="inject-image" src="<?= htmlspecialchars(appResourceUrl($inject['image_path'])) ?>" alt="<?= htmlspecialchars($inject['title']) ?>" loading="lazy" decoding="async">
           <?php endif; ?>
         </article>
       <?php endforeach; ?>
     </div>
+    <?php if ($cardPageCount > 1): ?>
+      <nav class="pager" aria-label="Incident pages">
+        <?php if ($cardPage > 1): ?><a href="<?= htmlspecialchars(appUrl('public/map_live.php?page=' . ($cardPage - 1) . '#incident-cards')) ?>">Previous</a><?php endif; ?>
+        <span>Page <?= $cardPage ?> of <?= $cardPageCount ?></span>
+        <?php if ($cardPage < $cardPageCount): ?><a href="<?= htmlspecialchars(appUrl('public/map_live.php?page=' . ($cardPage + 1) . '#incident-cards')) ?>">Next</a><?php endif; ?>
+      </nav>
+    <?php endif; ?>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const map = L.map('map').setView([40.7128, -74.0060], 11);
+    // Canvas renderer: the incident-area circles/polygons were hundreds of SVG nodes.
+    const map = L.map('map', { preferCanvas: true }).setView([40.7128, -74.0060], 11);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
@@ -211,7 +225,7 @@ $canSubmitReport = true;
 
     const addMarker = (point, lat, lng) => {
       addIntensityArea(point, lat, lng);
-      const image = point.imageUrl ? `<img src="${escapeHtml(point.imageUrl)}" alt="${escapeHtml(point.title)}">` : '';
+      const image = point.imageUrl ? `<img src="${escapeHtml(point.imageUrl)}" alt="${escapeHtml(point.title)}" loading="lazy">` : '';
       const reportLink = canSubmitReport ? `<p><a href="<?= htmlspecialchars(appUrl('public/submit_report.php')) ?>?inject_id=${encodeURIComponent(point.id)}">Submit report for this incident</a></p>` : '';
       const popup = `
         <div class="inject-popup">

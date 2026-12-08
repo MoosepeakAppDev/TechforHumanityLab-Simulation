@@ -1006,7 +1006,7 @@ if (!isset($primaryActions[$viewRole])) {
   <script>
     const dashboardMapEl = document.getElementById('dashboard-map');
     if (dashboardMapEl && window.L) {
-      const map = L.map('dashboard-map').setView([40.7128, -74.0060], 10);
+      const map = L.map('dashboard-map', { preferCanvas: true }).setView([40.7128, -74.0060], 10);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'

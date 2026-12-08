@@ -19,9 +19,7 @@ $lockMessage = simulationWriteLockMessage($pdo, $user, 'chat');
 $flashError = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_error']);
 
-$stmt = $pdo->prepare('SELECT cm.id, cm.sender_name, cm.message, cm.channel, cm.created_at, COALESCE(u.role, (SELECT legacy_user.role FROM users legacy_user WHERE legacy_user.full_name = cm.sender_name ORDER BY legacy_user.id ASC LIMIT 1)) AS role FROM chat_messages cm LEFT JOIN users u ON u.id = cm.user_id WHERE cm.channel = ? ORDER BY cm.created_at DESC LIMIT 20');
-$stmt->execute([$channel]);
-$messages = $stmt->fetchAll();
+$messages = chatMessages($pdo, $channel, 0, 0, 30);
 $ajaxRequest = !empty($_GET['ajax']);
 // One token per rendered composer, so several open tabs can all post.
 $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
@@ -50,7 +48,7 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
         <span id="message-count" class="status-pill">Messages: <?= count($messages) ?></span>
       </div>
     </div>
-    <p class="auto-refresh">Auto-refreshing every 5 seconds</p>
+    <p class="auto-refresh">New messages appear automatically while this tab is open.</p>
     <?php if ($flashError): ?><p class="error"><?= htmlspecialchars($flashError) ?></p><?php endif; ?>
     <?php if ($lockMessage): ?><p class="error"><?= htmlspecialchars($lockMessage) ?></p><?php endif; ?>
     <?php if (!$ajaxRequest): ?>
@@ -61,7 +59,7 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
     </nav>
     <?php endif; ?>
     <?php if (!$ajaxRequest): ?>
-    <form method="post" action="<?= htmlspecialchars(appUrl('public/post_message.php')) ?>" class="card dispatch-composer">
+    <form method="post" action="<?= htmlspecialchars(appUrl('public/post_message.php')) ?>" class="card dispatch-composer" data-submit-once>
       <?= csrfField() ?>
       <input type="hidden" name="message_nonce" value="<?= htmlspecialchars($chatFormNonce) ?>">
       <input type="hidden" name="channel" value="<?= htmlspecialchars($channel) ?>">
@@ -73,35 +71,19 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
       <button type="submit" <?= $lockMessage ? 'disabled' : '' ?>>Transmit</button>
     </form>
     <?php endif; ?>
-    <div id="chat-feed" class="dispatch-feed">
-      <?php $messageCount = count($messages); foreach (array_reverse($messages) as $index => $message): ?>
-        <?php
-          $role = $message['role'] ?? 'student';
-          $roleClass = 'dispatch-role-neutral';
-          $roleLabel = 'Field Unit';
-          $roleIcon = '◌';
-          if ($role === 'admin') {
-            $roleClass = 'dispatch-role-admin';
-            $roleLabel = 'Command';
-            $roleIcon = '⌘';
-          } elseif ($role === 'red_team') {
-            $roleClass = 'dispatch-role-red';
-            $roleLabel = 'Red Team';
-            $roleIcon = '⚠';
-          } else {
-            $roleClass = 'dispatch-role-student';
-            $roleLabel = 'Field Unit';
-            $roleIcon = '◉';
-          }
-          $newMessageClass = ($index === $messageCount - 1) ? 'new-message' : '';
-        ?>
-        <article class="dispatch-entry <?= $roleClass ?> <?= $newMessageClass ?>">
+    <?php if (count($messages) >= 30): ?>
+      <p><button type="button" class="link-button" id="chat-load-older">Load older messages</button></p>
+    <?php endif; ?>
+    <div id="chat-feed" class="dispatch-feed" role="log" aria-live="polite" aria-label="<?= htmlspecialchars(CHAT_CHANNELS[$channel]) ?> messages">
+      <?php foreach ($messages as $message): ?>
+        <?php $badge = chatRoleBadge($message['role'] ?? null); ?>
+        <article class="dispatch-entry <?= $badge['class'] ?>" data-message-id="<?= (int)$message['id'] ?>">
           <div class="dispatch-meta">
             <span class="dispatch-time"><?= htmlspecialchars($message['created_at']) ?></span>
-            <span class="dispatch-role-pill"><?= htmlspecialchars($roleLabel) ?> · <?= htmlspecialchars(CHAT_CHANNELS[$message['channel']] ?? $message['channel']) ?></span>
+            <span class="dispatch-role-pill"><?= htmlspecialchars($badge['label']) ?> · <?= htmlspecialchars(CHAT_CHANNELS[$message['channel']] ?? $message['channel']) ?></span>
           </div>
           <div class="dispatch-thread">
-            <strong><span class="role-icon" aria-hidden="true"><?= htmlspecialchars($roleIcon) ?></span><?= htmlspecialchars($message['sender_name']) ?></strong>
+            <strong><span class="role-icon" aria-hidden="true"><?= htmlspecialchars($badge['icon']) ?></span><?= htmlspecialchars($message['sender_name']) ?></strong>
             <p><?= htmlspecialchars($message['message']) ?></p>
           </div>
         </article>
@@ -109,49 +91,105 @@ $chatFormNonce = $ajaxRequest ? '' : issueFormNonce('chat');
     </div>
   </main>
   <script>
-    const chatFeed = document.getElementById('chat-feed');
-    const messageCount = document.getElementById('message-count');
-    const chatRefreshUrl = <?= json_encode(appUrl('public/chat.php?ajax=1&channel=' . urlencode($channel)), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-    const updateMessageCount = () => {
-      if (messageCount && chatFeed) {
-        const count = chatFeed.querySelectorAll('.dispatch-entry').length;
-        messageCount.textContent = `Messages: ${count}`;
-      }
-    };
-    const refreshChat = () => {
-      fetch(chatRefreshUrl)
-        .then(response => response.text())
-        .then(html => {
-          const parser = new DOMParser();
-          const doc = parser.parseFromString(html, 'text/html');
-          const nextFeed = doc.getElementById('chat-feed');
-          if (nextFeed && chatFeed) {
-            chatFeed.innerHTML = nextFeed.innerHTML;
-            const newestEntry = chatFeed.querySelector('.dispatch-entry:last-of-type');
-            if (newestEntry) {
-              newestEntry.classList.add('new-message');
-            }
-            updateMessageCount();
-          }
-        })
-        .catch(() => {});
-    };
-    updateMessageCount();
-    setInterval(refreshChat, 5000);
-    document.querySelectorAll('form').forEach(form => {
-      form.addEventListener('submit', (event) => {
-        if (form.dataset.submitting === 'true') {
-          event.preventDefault();
+    (() => {
+      // Incremental chat: fetch only messages newer than the last one shown,
+      // append them, and poll only while this tab is visible. The old version
+      // re-downloaded and re-rendered the whole page every 5 seconds in every tab.
+      const chatFeed = document.getElementById('chat-feed');
+      const messageCount = document.getElementById('message-count');
+      const channel = <?= json_encode($channel) ?>;
+      const MAX_MESSAGES = 200;
+      const POLL_MS = 8000;
+      const ids = () => Array.from(chatFeed.querySelectorAll('[data-message-id]')).map(node => Number(node.dataset.messageId));
+      let lastId = Math.max(0, ...ids());
+      const build = (item, isNew) => {
+        const entry = document.createElement('article');
+        entry.className = 'dispatch-entry ' + item.role_class + (isNew ? ' new-message' : '');
+        entry.dataset.messageId = item.id;
+        const meta = document.createElement('div');
+        meta.className = 'dispatch-meta';
+        const time = document.createElement('span');
+        time.className = 'dispatch-time';
+        time.textContent = item.created_at;
+        const pill = document.createElement('span');
+        pill.className = 'dispatch-role-pill';
+        pill.textContent = item.role_label + ' · ' + item.channel_label;
+        meta.append(time, pill);
+        const thread = document.createElement('div');
+        thread.className = 'dispatch-thread';
+        const name = document.createElement('strong');
+        const icon = document.createElement('span');
+        icon.className = 'role-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = item.role_icon;
+        name.append(icon, document.createTextNode(item.sender));
+        const body = document.createElement('p');
+        body.textContent = item.message;
+        thread.append(name, body);
+        entry.append(meta, thread);
+        return entry;
+      };
+      const updateCount = () => {
+        if (messageCount) {
+          messageCount.textContent = 'Messages: ' + chatFeed.querySelectorAll('.dispatch-entry').length;
+        }
+      };
+      let polling = false;
+      const poll = async () => {
+        if (polling || document.visibilityState !== 'visible' || !window.SimApp || !SimApp.api) {
           return;
         }
-        form.dataset.submitting = 'true';
-        const submitter = form.querySelector('button[type="submit"]');
-        if (submitter && !submitter.disabled) {
-          submitter.disabled = true;
-          submitter.textContent = 'Transmitting...';
+        polling = true;
+        try {
+          const data = await SimApp.api('GET', 'public/api/chat.php', { channel, after_id: lastId });
+          if (data.messages && data.messages.length) {
+            const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+            const fragment = document.createDocumentFragment();
+            data.messages.forEach(item => {
+              if (item.id > lastId) {
+                fragment.append(build(item, true));
+                lastId = item.id;
+              }
+            });
+            chatFeed.append(fragment);
+            while (chatFeed.children.length > MAX_MESSAGES) {
+              chatFeed.firstElementChild.remove();
+            }
+            updateCount();
+            if (nearBottom) {
+              chatFeed.lastElementChild.scrollIntoView({ block: 'end' });
+            }
+          }
+        } catch (error) {
+          // Signed-out and network states are surfaced by SimApp.
+        } finally {
+          polling = false;
         }
-      });
-    });
+      };
+      setInterval(poll, POLL_MS);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); } });
+
+      const older = document.getElementById('chat-load-older');
+      if (older) {
+        older.addEventListener('click', async () => {
+          const firstId = Math.min(...ids());
+          older.disabled = true;
+          try {
+            const data = await SimApp.api('GET', 'public/api/chat.php', { channel, before_id: firstId });
+            const fragment = document.createDocumentFragment();
+            data.messages.forEach(item => fragment.append(build(item, false)));
+            chatFeed.prepend(fragment);
+            updateCount();
+            if (!data.has_more) {
+              older.parentElement.remove();
+            }
+          } finally {
+            older.disabled = false;
+          }
+        });
+      }
+      updateCount();
+    })();
   </script>
 </body>
 </html>

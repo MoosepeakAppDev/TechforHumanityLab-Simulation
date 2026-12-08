@@ -457,9 +457,14 @@ body.theme-light .instructor-attention a {
 .container > :is(.metric-strip, .dashboard-actions, .dashboard-grid, .role-dashboard, .grid, .panel-map, .dashboard-hero, .dashboard-panel, .task-checklist, .review-queue-list):not(:last-child) {
   margin-bottom: 1rem;
 }
+/* backdrop-filter blur on every card was the single most expensive paint on
+   long pages (64 incident cards on the map page) for low-end laptops. Cards
+   now use a slightly more opaque fill instead; the hero/login keep the blur. */
+.hero, .login-box {
+  backdrop-filter: blur(8px);
+}
 .hero, .card, .login-box {
   background: rgba(255,255,255,0.1);
-  backdrop-filter: blur(8px);
   padding: 1.25rem;
   border-radius: 16px;
   margin-bottom: 1rem;
@@ -2943,3 +2948,17 @@ body.theme-light .map-summary { color: #3d4f63; }
 body.theme-light .unlocated-list li { background: #f4f7fb; border-left-color: #a76400; }
 .location-warning { color: #ffd591; margin: 0.35rem 0 0; }
 body.theme-light .location-warning { color: #8a4b00; }
+
+/* Performance: skip layout/paint for off-screen items in long lists. */
+.dispatch-feed > .dispatch-entry,
+.feed-list > .feed-item,
+.notification-list > .notification-item,
+.incident-card-grid > .card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
+}
+.card { background: rgba(20, 52, 86, 0.72); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 1rem 0; }
