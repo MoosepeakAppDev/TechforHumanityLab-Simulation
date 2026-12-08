@@ -661,6 +661,30 @@
   };
   onReady(() => document.querySelectorAll('[data-live-chat]').forEach(initLiveChat));
 
+  /* ---------- "X is editing" presence on the report editor ---------- */
+  onReady(() => {
+    const note = document.querySelector('[data-edit-presence]');
+    if (!note) { return; }
+    const reportId = note.dataset.reportId;
+    const beat = async () => {
+      if (document.visibilityState !== 'visible') { return; }
+      try {
+        const data = await App.api('POST', 'public/api/report_presence.php', { report_id: reportId });
+        const editors = data.editors || [];
+        note.hidden = editors.length === 0;
+        note.textContent = editors.length
+          ? editors.join(', ') + (editors.length === 1 ? ' is' : ' are') + ' also editing this report. If they save first, you will be asked before your save replaces their changes.'
+          : '';
+      } catch (error) { /* ignore */ }
+    };
+    beat();
+    setInterval(beat, 20000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { beat(); } });
+    window.addEventListener('pagehide', () => {
+      App.api('POST', 'public/api/report_presence.php', { report_id: reportId, leave: 1 }, { keepalive: true }).catch(() => {});
+    });
+  });
+
   // Restored from the back/forward cache: make the form usable again.
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('form[data-submit-once][data-submitting="1"]').forEach(unlockForm);

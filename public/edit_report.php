@@ -12,13 +12,22 @@ $user = $auth->requireRole(['student', 'admin', 'red_team']);
 $reportId = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 $message = '';
 $messageClass = 'success';
-$lockMessage = ($user['role'] === 'student') ? simulationWriteLockMessage($pdo, $user, 'edit_report') : null;
+$lockMessage = simulationWriteLockMessage($pdo, $user, 'edit_report');
 $currentDay = getCurrentSimulationDay($pdo);
 $evidenceOptions = releasedReportEvidenceOptions($pdo, $currentDay);
 
-$stmt = $pdo->prepare('SELECT * FROM reports WHERE id = ? AND (user_id = ? OR (user_id IS NULL AND submitted_by_name = ?)) LIMIT 1');
-$stmt->execute([$reportId, (int)$user['id'], $user['full_name']]);
-$report = $stmt->fetch();
+$stmt = $pdo->prepare('SELECT * FROM reports WHERE id = ? LIMIT 1');
+$stmt->execute([$reportId]);
+$report = $stmt->fetch() ?: null;
+$isAuthor = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (empty($report['user_id']) && (string)$report['submitted_by_name'] === (string)$user['full_name']));
+// Tagged collaborators may edit only when collaborative editing is switched on.
+if ($report && !$isAuthor && !canEditReport($pdo, $user, $report)) {
+    $report = null;
+}
+$isCoEditor = $report && !$isAuthor;
+$conflict = null;
+$formTitle = $report['title'] ?? '';
+$formBody = $report['body'] ?? '';
 
 if (!$report) {
     http_response_code(404);
@@ -51,8 +60,22 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $linkedNewsIds = (array)($_POST['linked_news_ids'] ?? []);
     $linkedInjectIds = (array)($_POST['linked_inject_ids'] ?? []);
 
+    $baseHash = (string)($_POST['base_hash'] ?? '');
     if ($lockMessage !== null) {
         $message = $lockMessage;
+        $messageClass = 'error';
+    } elseif ($baseHash !== '' && !hash_equals(reportContentHash($report), $baseHash)) {
+        // Someone else (or another tab) saved since this form was opened. Do not
+        // overwrite silently: keep this user's text and ask them to confirm.
+        $conflict = [
+            'by' => (string)($report['last_edited_by_name'] ?: 'Someone'),
+            'at' => (string)($report['updated_at'] ?? ''),
+        ];
+        $formTitle = $title;
+        $formBody = $body;
+        $selectedCollaborators = $collaboratedRoles;
+        $selectedEvidence = ['news' => array_map('intval', $linkedNewsIds), 'injects' => array_map('intval', $linkedInjectIds)];
+        $message = $conflict['by'] . ' saved a newer version of this report' . ($conflict['at'] !== '' ? ' at ' . $conflict['at'] : '') . ' while you were editing. Your text is still below and has not been saved. Review the current version, then save again to replace it.';
         $messageClass = 'error';
     } elseif ($title === '' || $body === '') {
         $message = 'Please provide both a title and a report body.';
@@ -63,8 +86,11 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = $nextStatus === 'submitted' ? 'This report is already submitted and has no new changes.' : 'Draft already saved.';
     } else {
         saveReportVersion($pdo, $reportId, $user);
-        $updateStmt = $pdo->prepare("UPDATE reports SET title = ?, body = ?, collaborated_roles = ?, status = ?, updated_at = NOW() WHERE id = ?");
-        $updateStmt->execute([$title, $body, $collaboratedRolesText, $nextStatus, $reportId]);
+        $updateStmt = $pdo->prepare("UPDATE reports SET title = ?, body = ?, collaborated_roles = ?, status = ?, updated_at = NOW(), last_edited_by_user_id = ?, last_edited_by_name = ? WHERE id = ?");
+        $updateStmt->execute([$title, $body, $collaboratedRolesText, $nextStatus, (int)$user['id'], $user['full_name'], $reportId]);
+        if ($isCoEditor) {
+            notifyUsers($pdo, reportOwnerIds($pdo, $reportId), $user['full_name'] . ' edited your report', $title, 'public/report_view.php?id=' . $reportId, 'collaborator');
+        }
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
         syncReportCollaborators($pdo, $reportId, $user);
         clearAutosaveDraft($pdo, (int)$user['id'], 'report:edit:' . $reportId);
@@ -79,8 +105,10 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'Draft updated.';
         }
 
-        $stmt->execute([$reportId, (int)$user['id'], $user['full_name']]);
+        $stmt->execute([$reportId]);
         $report = $stmt->fetch();
+        $formTitle = $report['title'];
+        $formBody = $report['body'];
         $selectedCollaborators = $collaboratedRoles;
         $selectedEvidence = selectedReportEvidence($pdo, $reportId);
     }
@@ -110,14 +138,18 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
       <form method="post" class="card" data-submit-once<?= $lockMessage ? '' : autosaveFormAttributes($pdo, $user, 'report:edit:' . (int)$report['id']) ?>>
         <?= csrfField() ?>
         <input type="hidden" name="id" value="<?= (int)$report['id'] ?>">
+        <input type="hidden" name="base_hash" value="<?= htmlspecialchars(reportContentHash($report)) ?>">
+        <p class="editing-presence" data-edit-presence data-report-id="<?= (int)$report['id'] ?>" role="status" aria-live="polite" hidden></p>
+        <?php if ($isCoEditor): ?><p class="form-note">You are editing <?= htmlspecialchars((string)$report['submitted_by_name']) ?>’s report as a tagged collaborator. The author is notified when you save.</p><?php endif; ?>
+        <?php if ($conflict): ?><p><a href="<?= htmlspecialchars(appUrl('public/report_view.php?id=' . (int)$report['id'])) ?>" target="_blank" rel="noopener">View the current saved version<span class="visually-hidden"> (opens in a new tab)</span></a></p><?php endif; ?>
         <label>Title</label>
-        <input type="text" name="title" value="<?= htmlspecialchars($report['title']) ?>" required>
+        <input type="text" name="title" value="<?= htmlspecialchars($formTitle) ?>" required>
         <?php if (($report['report_type'] ?? '') === 'aar'): ?>
           <h2>After Action Report (AAR)</h2>
           <ul><?php foreach (afterActionReportQuestions() as $question): ?><li><?= htmlspecialchars($question) ?></li><?php endforeach; ?></ul>
         <?php endif; ?>
         <label>Report body</label>
-        <textarea name="body" rows="8" required><?= htmlspecialchars($report['body']) ?></textarea>
+        <textarea name="body" rows="8" required><?= htmlspecialchars($formBody) ?></textarea>
         <label>Collaborating roles</label>
         <p class="form-note">Select any simulation roles you worked with while preparing this report.</p>
         <div class="checkbox-grid collaborator-grid">
@@ -154,7 +186,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
         <p class="form-note"><?= $report['status'] === 'draft' ? 'Save as draft to keep working, or submit when ready for red team review.' : ($report['status'] === 'finalized' ? 'This report is finalized and cannot be edited.' : 'Saving changes returns this report to Submitted status for red team review.') ?></p>
         <div class="inline-actions">
-          <button type="submit" name="save_mode" value="submit" <?= $lockMessage ? 'disabled' : '' ?>><?= $report['status'] === 'draft' ? 'Submit Report' : 'Save Changes' ?></button>
+          <button type="submit" name="save_mode" value="submit" <?= $lockMessage ? 'disabled' : '' ?>><?= $conflict ? 'Save anyway (replace their version)' : ($report['status'] === 'draft' ? 'Submit Report' : 'Save Changes') ?></button>
           <?php if ($report['status'] === 'draft'): ?>
             <button type="submit" name="save_mode" value="draft" <?= $lockMessage ? 'disabled' : '' ?>>Save Draft</button>
           <?php endif; ?>

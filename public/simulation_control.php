@@ -56,6 +56,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'advance_day') {
         $nextDay = min(5, $currentDay + 1);
         $nextState = 'active';
+    } elseif ($action === 'feature_flags') {
+        $enabled = !empty($_POST['feature_collaborative_editing']) ? '1' : '0';
+        setSimulationSetting($pdo, 'feature_collaborative_editing', $enabled);
+        logActivity($pdo, 'feature_flag_changed', 'Collaborative report editing ' . ($enabled === '1' ? 'enabled' : 'disabled'), null, $user, 'public/simulation_control.php');
+        $message = 'Feature settings saved.';
+        $notify = false;
     } else {
         $message = 'Please choose a valid control action.';
         $messageClass = 'error';
@@ -162,6 +168,17 @@ $globalCounts = [
           <?php endfor; ?>
         </select>
         <button type="submit">Apply Control State</button>
+      </form>
+
+      <form method="post" class="card">
+        <?= csrfField() ?>
+        <input type="hidden" name="action" value="feature_flags">
+        <h2>Feature Settings</h2>
+        <label class="checkbox-row">
+          <input type="checkbox" name="feature_collaborative_editing" value="1" <?= collaborativeEditingEnabled($pdo) ? 'checked' : '' ?>>
+          <span>Collaborative report editing (beta): tagged collaborators can edit incident reports. Editors see who else is editing, and saves never silently overwrite someone else's newer changes.</span>
+        </label>
+        <button type="submit">Save Feature Settings</button>
       </form>
 
       <section class="card">

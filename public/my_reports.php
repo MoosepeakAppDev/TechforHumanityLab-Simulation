@@ -88,7 +88,7 @@ $feedbackStmt = $pdo->prepare('SELECT * FROM report_feedback WHERE report_id = ?
         <?php endif; ?>
         <?php if (!empty($report['collaborated_roles'])): ?><small>Collaborated with: <?= htmlspecialchars($report['collaborated_roles']) ?></small><?php endif; ?>
         <?= reportEvidenceHtml($pdo, (int)$report['id']) ?>
-        <?php if ($report['status'] !== 'finalized' && (int)$report['is_author'] === 1): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>">Edit Report</a></p><?php endif; ?>
+        <?php if ((int)$report['is_author'] === 1 ? $report['status'] !== 'finalized' : canEditReport($pdo, $user, $report)): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>"><?= (int)$report['is_author'] === 1 ? 'Edit Report' : 'Edit with author' ?></a></p><?php endif; ?>
         <?php $feedbackStmt->execute([(int)$report['id']]); $feedbackItems = $feedbackStmt->fetchAll(); ?>
         <section class="feedback-strip">
           <h3>Review Feedback</h3>

@@ -87,7 +87,7 @@ $isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (e
             <p><?= nl2br(htmlspecialchars($report['platform_feedback'])) ?></p>
           </section>
         <?php endif; ?>
-        <?php if ($isOwner && $report['status'] !== 'finalized'): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>">Edit Report</a></p><?php endif; ?>
+        <?php if (($isOwner && $report['status'] !== 'finalized') || (!$isOwner && canEditReport($pdo, $user, $report))): ?><p><a class="button-link" href="<?= htmlspecialchars(appUrl('public/edit_report.php?id=' . (int)$report['id'])) ?>"><?= $isOwner ? 'Edit Report' : 'Edit with author' ?></a></p><?php endif; ?>
       </article>
       <section class="dashboard-panel report-review-panel">
         <h2>Review Feedback</h2>

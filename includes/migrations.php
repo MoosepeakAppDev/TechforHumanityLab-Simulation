@@ -224,6 +224,17 @@ function appMigrations(): array {
                 migrationDropColumn($pdo, 'chat_messages', 'inject_id');
             },
         ],
+        // Step 5.2: who last saved a report (for edit-conflict warnings).
+        '2026_12_08_10_report_last_editor' => [
+            'up' => static function (PDO $pdo): void {
+                migrationAddColumn($pdo, 'reports', 'last_edited_by_user_id', 'INT NULL');
+                migrationAddColumn($pdo, 'reports', 'last_edited_by_name', 'VARCHAR(255) NULL');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropColumn($pdo, 'reports', 'last_edited_by_name');
+                migrationDropColumn($pdo, 'reports', 'last_edited_by_user_id');
+            },
+        ],
     ];
 }
 

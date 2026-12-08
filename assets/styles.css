@@ -3084,3 +3084,5 @@ html { scroll-padding-top: calc(var(--topbar-height, 96px) + 0.75rem); }
   .topbar { position: static; }
   html { scroll-padding-top: 0; }
 }
+.editing-presence { padding: 0.5rem 0.75rem; border-radius: 8px; background: rgba(243,178,79,0.16); border-left: 4px solid #f3b24f; }
+body.theme-light .editing-presence { background: #fff6e5; color: #102033; border-left-color: #a76400; }

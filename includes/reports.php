@@ -132,3 +132,48 @@ function reportEditIsNoop(PDO $pdo, array $report, string $title, string $body, 
     $current = selectedReportEvidence($pdo, (int)$report['id']);
     return $normalize($current['news']) === $normalize($newsIds) && $normalize($current['injects']) === $normalize($injectIds);
 }
+
+/** Feature flag: tagged collaborators may edit incident reports. Off by default. */
+function collaborativeEditingEnabled(PDO $pdo): bool {
+    return getSimulationSetting($pdo, 'feature_collaborative_editing', '0') === '1';
+}
+
+/**
+ * Whether $user may edit $report: always the author; with collaborative
+ * editing on, also tagged collaborators of incident reports (never AARs,
+ * which are individual).
+ */
+function canEditReport(PDO $pdo, array $user, array $report): bool {
+    if (($report['status'] ?? '') === 'finalized') {
+        return false;
+    }
+    $userId = (int)($user['id'] ?? 0);
+    if ((int)($report['user_id'] ?? 0) === $userId || (empty($report['user_id']) && (string)($report['submitted_by_name'] ?? '') === (string)($user['full_name'] ?? ''))) {
+        return true;
+    }
+    if (!collaborativeEditingEnabled($pdo) || ($report['report_type'] ?? 'incident') !== 'incident' || !canSubmitIncidentReports($pdo, $user)) {
+        return false;
+    }
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM report_collaborators WHERE report_id = ? AND user_id = ?');
+    $stmt->execute([(int)$report['id'], $userId]);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+/** Fingerprint of the editable content, used to detect edits made by someone else meanwhile. */
+function reportContentHash(array $report): string {
+    return sha1(implode("\x1f", [(string)$report['title'], (string)$report['body'], (string)($report['collaborated_roles'] ?? ''), (string)$report['status']]));
+}
+
+/** Records that $user has the edit page open and returns others editing right now. */
+function touchReportEditSession(PDO $pdo, int $reportId, array $user): array {
+    $pdo->prepare('INSERT INTO report_edit_sessions (report_id, user_id, user_name, last_seen_at) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE user_name = VALUES(user_name), last_seen_at = NOW()')
+        ->execute([$reportId, (int)$user['id'], (string)$user['full_name']]);
+    $pdo->prepare('DELETE FROM report_edit_sessions WHERE last_seen_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)')->execute();
+    return activeReportEditors($pdo, $reportId, (int)$user['id']);
+}
+
+function activeReportEditors(PDO $pdo, int $reportId, int $excludeUserId): array {
+    $stmt = $pdo->prepare('SELECT user_id, user_name FROM report_edit_sessions WHERE report_id = ? AND user_id <> ? AND last_seen_at >= DATE_SUB(NOW(), INTERVAL 45 SECOND) ORDER BY user_name');
+    $stmt->execute([$reportId, $excludeUserId]);
+    return $stmt->fetchAll();
+}
