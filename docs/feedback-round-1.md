@@ -72,6 +72,7 @@ involves two people.
 
 ### 3 Finding people
 1. Open the Personnel Directory. Each role shows its holder, presence (Active now / Present today / Not seen today), sector and a “Vacant role” flag. Try the search, the sector and presence filters, and “Show only filled roles”.
+   Instructors are listed first in their own “Instructors” group with presence and a **Message** button (no Tag on report), and are not counted in the Roles / Filled / Vacant totals.
 2. Click **Message** next to Eli to open a pre-addressed message, then **Tag on report** to tag them on one of your reports or start a new one pre-tagged.
 3. A user without a photo sees “Add a profile photo” after signing in. **Not now** hides it; uploading a photo also removes it and the photo appears in the directory.
 
@@ -100,5 +101,5 @@ involves two people.
 1. As Rae (red team only), open Daily Reflection from the menu or the dashboard “Your Submissions” panel, write and save it. It autosaves while typing.
 2. Set the day to 5. Rae opens **After Action Report (AAR)**: same questions plus two red-team questions, with no “Submitting as” or agency fields. Save a draft, then submit from My Reports.
 3. As Ada, Debrief Export > “Export by participant group” > Reports > Red team only contains Rae’s AAR with participant_group “Red Team”. The Debrief Dashboard “Reflections and AARs by group” > Red team lists it.
-4. As Rae, try to accept your own AAR in the Red Team Queue: “You cannot review your own submission.” As another red team member (or Ada), accept it.
+4. Red team AARs are reviewed by instructors only. As Rae, try to accept your own AAR in the Red Team Queue: “You cannot review your own submission.” As another red team member, the AAR card shows “Red team AARs are reviewed by instructors only.” with no review form, and Detailed Review shows the same note. As Ada, bulk-assigning it to a red team reviewer is refused; Ada can accept it. Red team members still review students’ reports as before.
 5. As Rae, open Submit Report (incident): refused. Open Edit on a student’s report: “Report not found.”

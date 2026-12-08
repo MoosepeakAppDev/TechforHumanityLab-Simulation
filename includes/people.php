@@ -56,11 +56,17 @@ function personnelDirectory(PDO $pdo): array {
     $stmt = $pdo->prepare('SELECT u.id, u.full_name, u.role, u.position, u.profile_image_path, u.last_seen_at,
             (u.last_seen_at >= DATE_SUB(NOW(), INTERVAL ' . (int)PRESENCE_ACTIVE_MINUTES . ' MINUTE)) AS active_now,
             (DATE(u.last_seen_at) = CURDATE() OR EXISTS (SELECT 1 FROM point_events pe WHERE pe.user_id = u.id AND pe.award_key = ?)) AS present_today
-        FROM users u WHERE u.is_suspended = 0 AND u.role <> \'admin\' ORDER BY u.full_name ASC');
+        FROM users u WHERE u.is_suspended = 0 ORDER BY u.full_name ASC');
     $stmt->execute([$today]);
     $people = [];
+    $instructors = [];
     foreach ($stmt->fetchAll() as $row) {
         $row['presence'] = (int)$row['active_now'] === 1 ? 'active' : ((int)$row['present_today'] === 1 ? 'today' : 'away');
+        if ($row['role'] === 'admin') {
+            // Instructors are listed in their own group, not as holders of a simulation role.
+            $instructors[] = $row + ['holding' => 'staff'];
+            continue;
+        }
         $people[(int)$row['id']] = $row;
     }
     $holdings = [];
@@ -82,6 +88,15 @@ function personnelDirectory(PDO $pdo): array {
     }
     sort($positions, SORT_NATURAL | SORT_FLAG_CASE);
     $directory = [];
+    if ($instructors) {
+        $directory[] = [
+            'position' => 'Instructors',
+            'sector' => 'Instructors',
+            'occupants' => $instructors,
+            'vacant' => false,
+            'staff' => true,
+        ];
+    }
     foreach ($positions as $position) {
         $occupants = [];
         foreach ($holdings[$position] ?? [] as $userId => $kind) {
@@ -92,6 +107,7 @@ function personnelDirectory(PDO $pdo): array {
             'sector' => positionDisplaySector($pdo, $position),
             'occupants' => $occupants,
             'vacant' => $occupants === [],
+            'staff' => false,
         ];
     }
     return $directory;

@@ -20,9 +20,11 @@ $fullDirectory = personnelDirectory($pdo);
 $directory = filterPersonnelDirectory($fullDirectory, $filters);
 $sectors = array_values(array_unique(array_column($fullDirectory, 'sector')));
 sort($sectors);
-$filledCount = count(array_filter($fullDirectory, static fn($entry) => !$entry['vacant']));
+// Role counts cover simulation roles only, not the Instructors group.
+$roleEntries = array_filter($fullDirectory, static fn($entry) => empty($entry['staff']));
+$filledCount = count(array_filter($roleEntries, static fn($entry) => !$entry['vacant']));
 $presentIds = [];
-foreach ($fullDirectory as $entry) {
+foreach ($roleEntries as $entry) {
     foreach ($entry['occupants'] as $occupant) {
         if ($occupant['presence'] !== 'away') {
             $presentIds[(int)$occupant['id']] = true;
@@ -53,10 +55,10 @@ $canTag = in_array($user['role'] ?? '', ['student', 'admin'], true) || canSubmit
   </header>
   <main class="container">
     <section class="metric-strip directory-metrics" aria-label="Directory summary">
-      <article><span>Roles</span><strong><?= count($fullDirectory) ?></strong></article>
+      <article><span>Roles</span><strong><?= count($roleEntries) ?></strong></article>
       <article><span>Filled</span><strong><?= $filledCount ?></strong></article>
-      <article><span>Vacant</span><strong><?= count($fullDirectory) - $filledCount ?></strong></article>
-      <article><span>Present today</span><strong><?= count($presentIds) ?></strong></article>
+      <article><span>Vacant</span><strong><?= count($roleEntries) - $filledCount ?></strong></article>
+      <article><span>Participants present today</span><strong><?= count($presentIds) ?></strong></article>
     </section>
 
     <form method="get" class="card directory-filters" role="search" aria-label="Filter the directory">
@@ -88,7 +90,8 @@ $canTag = in_array($user['role'] ?? '', ['student', 'admin'], true) || canSubmit
       </div>
     </form>
 
-    <p class="form-note" role="status"><?= count($directory) ?> role<?= count($directory) === 1 ? '' : 's' ?> shown.</p>
+    <?php $shownRoles = count(array_filter($directory, static fn($entry) => empty($entry['staff']))); ?>
+    <p class="form-note" role="status"><?= $shownRoles ?> role<?= $shownRoles === 1 ? '' : 's' ?> shown<?= count($directory) > $shownRoles ? ', plus instructors' : '' ?>.</p>
     <div class="role-directory-list">
       <?php if (!$directory): ?><p class="empty-state">No roles match these filters.</p><?php endif; ?>
       <?php foreach ($directory as $entry): ?>
@@ -104,14 +107,14 @@ $canTag = in_array($user['role'] ?? '', ['student', 'admin'], true) || canSubmit
                 <?= avatarHtml($person, 'md') ?>
                 <div>
                   <h3><a href="<?= htmlspecialchars(appUrl('public/profile.php?id=' . (int)$person['id'])) ?>"><?= htmlspecialchars($person['full_name']) ?></a></h3>
-                  <small><?= htmlspecialchars($roleLabels[$person['role']] ?? $person['role']) ?><?= $person['holding'] === 'additional' ? ' · also holds this role' : '' ?></small>
+                  <small><?= $person['holding'] === 'staff' ? 'Instructor' : htmlspecialchars($roleLabels[$person['role']] ?? $person['role']) ?><?= $person['holding'] === 'additional' ? ' · also holds this role' : '' ?></small>
                   <span class="presence presence-<?= htmlspecialchars($person['presence']) ?>"><span aria-hidden="true">●</span> <?= htmlspecialchars(presenceLabel($person['presence'])) ?></span>
                 </div>
               </div>
               <?php if ((int)$person['id'] !== (int)$user['id']): ?>
                 <div class="inline-actions">
                   <a class="button-link" href="<?= htmlspecialchars(appUrl('public/messages.php?recipient_type=individual&recipient_id=' . (int)$person['id'])) ?>" aria-label="Message <?= htmlspecialchars($person['full_name']) ?>">Message</a>
-                  <?php if ($canTag): ?><a class="button-link" href="<?= htmlspecialchars(appUrl('public/tag_collaborator.php?user_id=' . (int)$person['id'])) ?>" aria-label="Tag <?= htmlspecialchars($person['full_name']) ?> on a report">Tag on report</a><?php endif; ?>
+                  <?php if ($canTag && $person['holding'] !== 'staff'): ?><a class="button-link" href="<?= htmlspecialchars(appUrl('public/tag_collaborator.php?user_id=' . (int)$person['id'])) ?>" aria-label="Tag <?= htmlspecialchars($person['full_name']) ?> on a report">Tag on report</a><?php endif; ?>
                 </div>
               <?php else: ?>
                 <span class="form-note">This is you.</span>

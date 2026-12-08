@@ -11,7 +11,7 @@ $dual = TestEnv::user('Dana Dual', 'student', 'Police Chief NYPD');
 setUserAdditionalPositions($pdo, $dual['id'], 'Police Chief NYPD', ['Chief, Fire Department of New York']);
 $away = TestEnv::user('Ari Away', 'student', 'FEMA Administrator');
 $red = TestEnv::user('Rae Red', 'red_team', 'Red Team 1');
-TestEnv::user('Ada Admin', 'admin', '');
+$admin = TestEnv::user('Ada Admin', 'admin', 'System Administrator');
 
 $m = (new Browser())->login($mayor);
 (new Browser())->login($ems);
@@ -32,7 +32,11 @@ check(str_contains($section($m, 'FEMA Administrator'), 'Not seen today'), 'Someo
 check(str_contains($section($m, 'NY Governor'), 'Vacant role'), 'Unfilled roles are flagged vacant');
 check(str_contains($section($m, 'Chief, Fire Department of New York'), 'Dana Dual') && str_contains($section($m, 'Chief, Fire Department of New York'), 'also holds this role'), 'Additional roles are listed');
 check(str_contains($section($m, 'Red Team 1'), 'Red Team</span>'), 'Red team positions show the Red Team sector');
-check(!$m->contains('Ada Admin'), 'Instructors are not listed as role holders');
+$instructorRow = $section($m, 'Instructors');
+check(str_contains($instructorRow, 'Ada Admin') && str_contains($instructorRow, '>Instructor</small>') && str_contains($instructorRow, 'aria-label="Message Ada Admin"'), 'Instructors are listed in their own group with a Message action');
+check(!str_contains($instructorRow, 'tag_collaborator.php'), 'Instructors cannot be tagged on reports');
+check($section($m, 'System Administrator') === '' && substr_count($m->body, 'Ada Admin') === substr_count($instructorRow, 'Ada Admin'), 'Instructors are not listed as simulation role holders');
+check(preg_match('/<span>Roles<\/span><strong>(\d+)<\/strong>/', $m->body, $roleCount) && (int)$roleCount[1] === count(simulationPositions($pdo)), 'The Instructors group is not counted as a role');
 check($m->contains('aria-label="Message Eli Ems"') && $m->contains('tag_collaborator.php?user_id=' . $ems['id']), 'Message and Tag on report actions are offered');
 check(str_contains($mayorRow, 'This is you.') && !str_contains($mayorRow, 'aria-label="Message Morgan Mayor"'), 'No actions on your own entry');
 check(str_contains($mayorRow, 'class="avatar avatar-md avatar-initials"') && str_contains($mayorRow, '>MM<'), 'Default avatar shows initials');
