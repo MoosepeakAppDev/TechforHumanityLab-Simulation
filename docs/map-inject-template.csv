@@ -1,0 +1,3 @@
+title,description,address,latitude,longitude,release_day,image_path
+"Example map inject","Incident description or control-cell inject text.","1 Times Square, New York, NY",,,1,
+"Coordinate-ready inject","This row will place a marker without browser geocoding.","Brooklyn Bridge, New York, NY",40.706086,-73.996864,2,

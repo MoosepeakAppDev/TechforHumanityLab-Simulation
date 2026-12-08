@@ -1,0 +1,18 @@
+# Installer-generated secrets and state
+/.installed
+/includes/installed_config.php
+
+# Runtime uploads and local backups
+/assets/uploads/*
+!/assets/uploads/.htaccess
+!/assets/uploads/map-injects/
+!/assets/uploads/map-injects/.gitkeep
+!/assets/uploads/map-injects/.htaccess
+!/assets/uploads/media-library/
+!/assets/uploads/media-library/.htaccess
+/backups/
+
+# Local tooling and operating-system files
+.DS_Store
+/.phpunit.result.cache
+/vendor/
