@@ -65,6 +65,8 @@ $duplicateWarning = null;
 $submissionToken = newSubmissionToken();
 $postedTitle = null;
 $postedBody = null;
+$coordinationSelected = [];
+$coordinationNote = '';
 $lockMessage = ($user['role'] === 'student') ? simulationWriteLockMessage($pdo, $user, 'submit_report') : null;
 if ($aarMode && $user['role'] === 'student' && $currentDay !== 5) {
     http_response_code(403);
@@ -76,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
     $body = trim($_POST['body'] ?? '');
     $postedTitle = $title;
     $postedBody = $body;
+    $coordinationSelected = array_map('intval', (array)($_POST['coordination_user_ids'] ?? []));
+    $coordinationNote = trim((string)($_POST['coordination_note'] ?? ''));
     $collaboratedRoles = array_values(array_filter(array_map('trim', (array)($_POST['collaborated_roles'] ?? [])), static function ($role) use ($pdo) {
         return in_array($role, simulationPositions($pdo), true);
     }));
@@ -143,6 +147,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
         }
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
         syncReportCollaborators($pdo, $reportId, $user);
+        if (!$aarMode) {
+            saveReportCoordination($pdo, $reportId, $user, $coordinationSelected, $coordinationNote);
+        }
+        creditReportContributors($pdo, $reportId);
         if ($status === 'submitted') {
             awardPoint($pdo, $user, 'report_submitted', $reportId);
             logActivity($pdo, 'report_submitted', 'Report submitted' . ($isLate ? ' late' : '') . ': ' . $title, $body, $user, 'public/reports.php');
@@ -232,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accessDenied === null) {
           </label>
         <?php endforeach; ?>
       </div>
+      <?php if (!$aarMode) { require __DIR__ . '/../includes/coordination_field.php'; } ?>
       <?php if (count($reportablePositions) > 1): ?>
         <label for="submitting-as">Submitting as</label>
         <select id="submitting-as" name="submitting_as">

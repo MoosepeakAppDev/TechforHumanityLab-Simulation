@@ -301,6 +301,7 @@ function renderTopNav(array $user, ?PDO $pdo = null): void {
         $groups['Simulation'][] = ['Quick Start', appUrl('public/student_quickstart.php')];
         $groups['Simulation'][] = ['Briefing', appUrl('public/briefing.php')];
         $groups['Simulation'][] = ['Status Board', appUrl('public/status_board.php')];
+        $groups['Simulation'][] = ['How Points Work', appUrl('public/points.php')];
         $groups['Simulation'][] = ['Help', appUrl('public/help.php')];
     }
 

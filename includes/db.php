@@ -8,6 +8,7 @@ require_once __DIR__ . '/chat.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/people.php';
+require_once __DIR__ . '/points.php';
 function getDb() {
     static $pdo = null;
     if ($pdo instanceof PDO) {
@@ -579,6 +580,8 @@ function reportLifecycleHtml(string $currentStatus): string {
 
 function pointEventLabel(string $eventType): string {
     $labels = [
+        'report_collaborator' => 'Collaborator Credit',
+        'in_person_coordination' => 'In-person Coordination',
         'login' => 'Logins',
         'report_submitted' => 'Reports',
         'report_updated' => 'Report Updates',
@@ -850,7 +853,8 @@ function reportEvidenceHtml(PDO $pdo, int $reportId): string {
  * award is made at most once per user per key (unique index), e.g.
  * "login:2026-12-07". Returns true when a new award was recorded.
  */
-function awardPoint(PDO $pdo, array $user, string $eventType, ?int $relatedId = null, int $points = 1, ?string $awardKey = null): bool {
+function awardPoint(PDO $pdo, array $user, string $eventType, ?int $relatedId = null, ?int $points = null, ?string $awardKey = null): bool {
+    $points ??= function_exists('pointValue') ? pointValue($eventType) : 1;
     $userId = (int)($user['id'] ?? 0);
     if ($userId <= 0 || $points === 0 || !in_array(($user['role'] ?? ''), ['student', 'red_team'], true)) {
         return false;

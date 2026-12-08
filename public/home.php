@@ -529,6 +529,7 @@ if (!isset($primaryActions[$viewRole])) {
           <article class="dashboard-panel panel-wide">
             <div class="panel-heading">
               <h3>My Engagement</h3>
+              <a href="<?= htmlspecialchars(appUrl('public/points.php')) ?>">How points work</a>
             </div>
             <div class="engagement-summary-grid">
               <div>

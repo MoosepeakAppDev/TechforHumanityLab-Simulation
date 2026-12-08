@@ -235,6 +235,22 @@ function appMigrations(): array {
                 migrationDropColumn($pdo, 'reports', 'last_edited_by_user_id');
             },
         ],
+        // Step 6: in-person coordination logged on a report.
+        '2026_12_08_11_report_coordination' => [
+            'up' => static function (PDO $pdo): void {
+                $pdo->exec('CREATE TABLE IF NOT EXISTS report_coordination (
+                    report_id INT NOT NULL,
+                    participant_user_id INT NOT NULL,
+                    logged_by_user_id INT NOT NULL,
+                    note VARCHAR(500) NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (report_id, participant_user_id)
+                )');
+            },
+            'down' => static function (PDO $pdo): void {
+                migrationDropTable($pdo, 'report_coordination');
+            },
+        ],
     ];
 }
 

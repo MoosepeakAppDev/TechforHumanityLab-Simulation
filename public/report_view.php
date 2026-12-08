@@ -71,6 +71,10 @@ $isOwner = $report && ((int)($report['user_id'] ?? 0) === (int)$user['id'] || (e
           $collaboratorStmt->execute([(int)$report['id']]);
           $reportCollaborators = $collaboratorStmt->fetchAll();
         ?>
+        <?php $coordination = reportCoordination($pdo, (int)$report['id']); ?>
+        <?php if ($coordination): ?>
+          <p><strong>Coordinated in person with:</strong> <?= htmlspecialchars(implode(', ', array_map(static fn($row) => $row['full_name'] . (!empty($row['position']) ? ' (' . $row['position'] . ')' : ''), $coordination))) ?><?= !empty($coordination[0]['note']) ? ' — ' . htmlspecialchars($coordination[0]['note']) : '' ?></p>
+        <?php endif; ?>
         <?php if ($reportCollaborators): ?>
           <div class="collaborator-chips" aria-label="Tagged collaborators">
             <strong>Tagged people:</strong>

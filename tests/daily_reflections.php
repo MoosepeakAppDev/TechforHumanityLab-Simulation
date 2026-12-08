@@ -38,6 +38,8 @@ $testDb->exec("CREATE TABLE simulation_settings (setting_key TEXT PRIMARY KEY, s
     CREATE TABLE autosave_drafts (id INTEGER PRIMARY KEY, user_id INTEGER, draft_key TEXT, payload TEXT, updated_at TEXT, UNIQUE(user_id, draft_key));
     CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT, position TEXT, role TEXT, is_suspended INTEGER DEFAULT 0);
     CREATE TABLE user_positions (user_id INTEGER, position TEXT, PRIMARY KEY (user_id, position));
+    CREATE TABLE report_coordination (report_id INTEGER, participant_user_id INTEGER, logged_by_user_id INTEGER, note TEXT, created_at TEXT, PRIMARY KEY (report_id, participant_user_id));
+    CREATE TABLE point_events (id INTEGER PRIMARY KEY, user_id INTEGER, event_type TEXT, points INTEGER, related_id INTEGER, award_key TEXT, created_at TEXT, UNIQUE (user_id, award_key));
     CREATE TABLE report_collaborators (report_id INTEGER, user_id INTEGER, position TEXT, source TEXT DEFAULT 'position', added_by_user_id INTEGER, notified_at TEXT, created_at TEXT, PRIMARY KEY (report_id, user_id));");
 define('SIMULATION_POSITIONS', ['Coordinator']);
 define('CHAT_CHANNELS', ['all' => 'General']);

@@ -3086,3 +3086,9 @@ html { scroll-padding-top: calc(var(--topbar-height, 96px) + 0.75rem); }
 }
 .editing-presence { padding: 0.5rem 0.75rem; border-radius: 8px; background: rgba(243,178,79,0.16); border-left: 4px solid #f3b24f; }
 body.theme-light .editing-presence { background: #fff6e5; color: #102033; border-left-color: #a76400; }
+.table-scroll { overflow-x: auto; }
+.points-table { width: 100%; border-collapse: collapse; }
+.points-table th, .points-table td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.15); vertical-align: top; }
+body.theme-light .points-table th, body.theme-light .points-table td { border-bottom-color: rgba(15,42,68,0.15); }
+.coordination-fieldset { border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 0.75rem 1rem; margin: 1rem 0; }
+body.theme-light .coordination-fieldset { border-color: rgba(15,42,68,0.2); }

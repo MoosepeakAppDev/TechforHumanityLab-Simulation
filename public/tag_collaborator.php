@@ -38,6 +38,7 @@ if ($target && $canTag && $targetId !== (int)$user['id'] && $_SERVER['REQUEST_ME
         $pdo->prepare("DELETE FROM report_collaborators WHERE report_id = ? AND user_id = ? AND source = 'direct'")->execute([$reportId, $targetId]);
         $message = $target['full_name'] . ' is no longer tagged on “' . $report['title'] . '”.';
     } elseif (addDirectReportCollaborator($pdo, $reportId, $targetId, $user)) {
+        creditReportContributors($pdo, $reportId);
         logActivity($pdo, 'report_collaborator_tagged', $target['full_name'] . ' tagged on ' . $report['title'], null, $user, 'public/report_view.php?id=' . $reportId);
         $message = $target['full_name'] . ' is tagged on “' . $report['title'] . '” and has been notified.';
     } else {

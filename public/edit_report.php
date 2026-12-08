@@ -80,7 +80,7 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($title === '' || $body === '') {
         $message = 'Please provide both a title and a report body.';
         $messageClass = 'error';
-    } elseif (reportEditIsNoop($pdo, $report, $title, $body, $collaboratedRolesText, $nextStatus, $linkedNewsIds, $linkedInjectIds)) {
+    } elseif (reportEditIsNoop($pdo, $report, $title, $body, $collaboratedRolesText, $nextStatus, $linkedNewsIds, $linkedInjectIds) && !coordinationChanged($pdo, $report, $isAuthor)) {
         // Double click or resubmitting an unchanged form: nothing to do, and no
         // second version, point, notification or alert.
         $message = $nextStatus === 'submitted' ? 'This report is already submitted and has no new changes.' : 'Draft already saved.';
@@ -93,6 +93,10 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         syncReportEvidenceLinks($pdo, $reportId, $linkedNewsIds, $linkedInjectIds);
         syncReportCollaborators($pdo, $reportId, $user);
+        if ($isAuthor && ($report['report_type'] ?? 'incident') !== 'aar') {
+            saveReportCoordination($pdo, $reportId, $user, array_map('intval', (array)($_POST['coordination_user_ids'] ?? [])), (string)($_POST['coordination_note'] ?? ''));
+        }
+        creditReportContributors($pdo, $reportId);
         clearAutosaveDraft($pdo, (int)$user['id'], 'report:edit:' . $reportId);
         if ($nextStatus === 'submitted') {
             awardPoint($pdo, $user, 'report_updated', $reportId);
@@ -160,6 +164,14 @@ if ($report && $_SERVER['REQUEST_METHOD'] === 'POST') {
             </label>
           <?php endforeach; ?>
         </div>
+        <?php if ($isAuthor && ($report['report_type'] ?? 'incident') !== 'aar'): ?>
+          <?php
+            $existingCoordination = reportCoordination($pdo, (int)$report['id']);
+            $coordinationSelected = $conflict ? array_map('intval', (array)($_POST['coordination_user_ids'] ?? [])) : array_map('intval', array_column($existingCoordination, 'participant_user_id'));
+            $coordinationNote = $conflict ? (string)($_POST['coordination_note'] ?? '') : (string)($existingCoordination[0]['note'] ?? '');
+            require __DIR__ . '/../includes/coordination_field.php';
+          ?>
+        <?php endif; ?>
         <h3>Linked Evidence</h3>
         <p class="form-note">Select the released news articles and map incidents this report responds to or uses as evidence.</p>
         <div class="evidence-picker-grid">
